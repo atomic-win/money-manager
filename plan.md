@@ -2,13 +2,14 @@
 
 ## Status and delivery
 
-Plan finalized from the requirements discussion. Implementation has NOT been authorized.
-Wait for the user's explicit instruction before changing app code, installing dependencies,
-provisioning services, or starting builds. Any further clarification should be one question
+Implementation authorized by the user on November 18, 2026 and now in progress.
+Follow the confirmed scope below. Any further clarification should be one question
 at a time, preferably with objective choices.
 
 Deliver one complete Android APK after all agreed features are implemented. The milestones
 below organize development internally; they are not intermediate APK deliveries.
+The user has linked the repository to Expo and will build the APK through the Expo portal.
+Do not initiate CLI/cloud builds; the initially started build was canceled at the user's request.
 
 ## Product and project
 
@@ -232,8 +233,9 @@ installed Expo version and its matching documentation.
 
 - Run focused automated checks and complete device journeys across all approved features.
 - Run repository lint and TypeScript checks; resolve issues introduced by the implementation.
-- Build one complete signed APK using the existing EAS preview profile after all milestones pass.
-- Verify installation/update and offline launch on Android; provide the install link.
+- Keep the existing EAS preview profile ready for a complete signed APK build through the Expo portal.
+- The user triggers the portal build after the implementation is committed and pushed.
+- Verify installation/update and offline launch on Android once that APK is available.
 - Do not publish to Google Play or require a paid developer account.
 
 ## Acceptance and regression checks
@@ -259,3 +261,19 @@ installed Expo version and its matching documentation.
 Exact schemas, rounding policies, month-end statement boundary rules, and component/library choices
 will be specified during implementation design. If a choice changes the confirmed user-visible
 behavior or scope, ask one focused question rather than silently choosing a new requirement.
+
+## Implementation decisions and handoff
+
+- Financial data is a validated, versioned ledger snapshot in SQLite, atomically replaced on save/import.
+- Monetary values use integer currency minor units. Decimal rates use exact integer ratios;
+  currency conversion rounds to the nearest minor unit, with halves away from zero.
+- An asset valuation is its end-of-day total, replacing the balance through that date;
+  later transactions adjust the valuation normally.
+- Statement/due days beyond month-end clamp to the last day. The due date is the first configured
+  due day after statement close. Recorded repayments/refunds reduce the outstanding statement amount.
+- Category/tag EMAs use a common history origin within each income/expense metric so their
+  amounts reconcile with the overall report, subject to display rounding.
+- A manually maintained valuation rate takes precedence over transaction rates on the same date.
+- Automated financial checks, lint, typecheck, Expo compatibility checks, and Android bundle
+  compilation are available locally. Native installation, biometric behavior, and Android file-sharing
+  acceptance still need the APK built through the user's Expo portal workflow.

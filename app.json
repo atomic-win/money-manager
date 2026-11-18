@@ -5,11 +5,21 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
+    "scheme": "atomicwin-money-manager",
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-local-authentication",
+      "expo-sharing",
+      "expo-font"
+    ],
     "ios": {
       "supportsTablet": true
     },
     "android": {
+      "versionCode": 2,
+      "allowBackup": false,
       "package": "com.atomicwin.moneymanager",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
