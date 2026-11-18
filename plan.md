@@ -2,7 +2,8 @@
 
 ## Status and delivery
 
-Implementation authorized by the user on November 18, 2026 and now in progress.
+The initial implementation was committed as b21932e. Account Group is a new feature in
+requirements discovery only; do not implement it until the user explicitly authorizes it.
 Follow the confirmed scope below. Any further clarification should be one question
 at a time, preferably with objective choices.
 
@@ -137,6 +138,22 @@ annualized_display = 12 * monthly_ema
 
 - Optional biometric lock with device PIN/password fallback.
 - Do not require an app-specific PIN or cloud login as part of this feature.
+
+## Account Group extension - planning only
+
+- Status: requirements discovery; implementation is not authorized.
+- Groups are custom, user-created, and independent of account type.
+- Every account must belong to exactly one group.
+- Create a General group during migration and assign all existing accounts to it;
+  allow moving accounts to other groups afterward.
+- Show always-expanded group sections on the Accounts page, with accounts listed beneath
+  each group; no collapse controls.
+- Show one combined net balance per group in the reporting currency, using current
+  manually entered exchange rates and the existing asset/liability balance rules.
+- Groups affect the Accounts page only; do not add group-scoped reports.
+- Allow a persistent, user-defined group order.
+- Presentation, totals, report scope, management, and data migration
+  remain to be clarified one question at a time.
 
 ## Explicitly out of scope
 
