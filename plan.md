@@ -2,8 +2,8 @@
 
 ## Status and delivery
 
-The initial implementation was committed as b21932e. Account Group is a new feature in
-requirements discovery only; do not implement it until the user explicitly authorizes it.
+The initial implementation was committed as b21932e. The Account Group extension plan
+is finalized; do not implement it until the user explicitly authorizes it.
 Follow the confirmed scope below. Any further clarification should be one question
 at a time, preferably with objective choices.
 
@@ -141,19 +141,70 @@ annualized_display = 12 * monthly_ema
 
 ## Account Group extension - planning only
 
-- Status: requirements discovery; implementation is not authorized.
+- Status: plan finalized on November 19, 2026; implementation is not authorized.
 - Groups are custom, user-created, and independent of account type.
 - Every account must belong to exactly one group.
-- Create a General group during migration and assign all existing accounts to it;
-  allow moving accounts to other groups afterward.
+- Fresh setups create a General group. The app is pre-release: skip old JSON compatibility
+  and existing local-data migration, superseding the earlier migration requirement.
+- Include groups, account assignments, group order, and within-group account order in the
+  new JSON format. Reject incompatible formats without replacing existing data.
+- Do not silently erase incompatible local data; show an explicit incompatibility message.
 - Show always-expanded group sections on the Accounts page, with accounts listed beneath
   each group; no collapse controls.
 - Show one combined net balance per group in the reporting currency, using current
   manually entered exchange rates and the existing asset/liability balance rules.
 - Groups affect the Accounts page only; do not add group-scoped reports.
 - Allow a persistent, user-defined group order.
-- Presentation, totals, report scope, management, and data migration
-  remain to be clarified one question at a time.
+- Reorder groups by dragging and dropping group headings.
+- Allow deleting a group only when it is empty; require moving its accounts elsewhere first.
+- General is an ordinary group: allow renaming it and deleting it when empty.
+- Require explicit group selection when creating an account; do not preselect a group.
+- Provide a Manage groups action on the Accounts page for creating, renaming, and deleting groups.
+- Allow persistent drag-and-drop ordering of accounts within each group.
+- Move accounts between groups through Edit account only; no cross-group dragging.
+- Display empty groups with a zero balance and a No accounts message.
+- Require unique, nonempty group names, ignoring capitalization and surrounding spaces.
+- Append new groups to the group order. Append new or moved accounts to the destination
+  group's account order; preserve the relative order of other accounts.
+
+### Account Group implementation steps (after authorization)
+
+1. Extend the financial schema with stable group IDs, names, ordered groups, required account
+   group assignments, and within-group account ordering. Version the new format explicitly.
+   Seed General on fresh setup only. Reject incompatible stored/exported data without deleting it.
+2. Add group management from Accounts: create, rename, and delete empty groups. Enforce trimmed,
+   case-insensitive name uniqueness. If no groups remain, require creating one before saving an account.
+3. Add required group selection to account creation and editing. Moving an account changes only
+   its membership/order, not its ID, currency, transactions, balances, or report history.
+4. Render always-expanded sections and reporting-currency group net balances. Reuse existing
+   valuation/liability rules; show a missing-rate error rather than a misleading partial total.
+   Keep the overall net worth and existing account detail navigation unchanged.
+5. Add drag-and-drop group-heading and within-group account ordering with persistent saves.
+   Dragging a group moves its full section. Account dragging cannot move it to another group.
+   Preserve scroll and tap behavior, expose accessible labels, and surface failed saves explicitly.
+6. Include groups, memberships, and both ordering levels in JSON round trips. Validate group
+   references and order integrity before replacing data. Extend the existing first-conflict warning
+   to group records, account memberships, and ordering changes; retain full replacement semantics.
+7. Run focused regressions, lint, typecheck, and Android bundle compilation. Leave APK builds to
+   the user's linked Expo portal workflow; verify drag gestures on Android when an APK is available.
+
+### Account Group acceptance criteria
+
+- Fresh setup has General; every saved/imported account references exactly one existing group.
+- New accounts have no preselected group; missing selection prevents saving.
+- Group names cannot be empty or duplicate after trimming and case normalization.
+- General can be renamed/deleted like other groups. Populated groups cannot be deleted;
+  deleting an empty group does not alter any financial records.
+- Empty groups remain visible with zero balance and No accounts; no collapse controls exist.
+- New groups append last; new/moved accounts append last within their destination group.
+- Dragging headings or accounts preserves the appropriate order after restart and JSON round trip.
+- Cross-group account dragging is disabled; Edit account is the only way to change membership.
+- Group totals include liabilities and dated asset values correctly, using existing current-rate rules.
+  Missing rates remain explicit; grouping/reordering does not change overall net worth or reports.
+- JSON import warns about the first differing matching group/account record or ordering change,
+  requires full-replacement confirmation, and rejects invalid memberships/old formats atomically.
+- Existing incompatible local data is reported, not silently migrated or erased.
+- No group reports, report filters, or other unrelated features are added.
 
 ## Explicitly out of scope
 
