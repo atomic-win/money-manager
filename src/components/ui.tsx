@@ -3,6 +3,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, Sc
 import type { TextInputProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { message, useApp } from '../state/AppState';
+import { DragScroll } from './DragScroll';
 
 export function Label({ children, muted = false, size = 14, bold = false, color }: { children: React.ReactNode; muted?: boolean; size?: number; bold?: boolean; color?: string }) {
   const { colors } = useApp();
@@ -25,9 +26,9 @@ export function Choice({ label, value, options, onChange }: { label: string; val
     <Modal visible={open && !locked} animationType="slide" onRequestClose={() => setOpen(false)}><SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}><ScrollView contentContainerStyle={styles.screen}><Row><Label bold size={20}>{label}</Label><Button title="Close" onPress={() => setOpen(false)} /></Row>{options.map(option => <Pressable key={option.value} accessibilityRole="radio" accessibilityState={{ checked: option.value === value }} onPress={() => { onChange(option.value); setOpen(false); }} style={[styles.choice, { backgroundColor: option.value === value ? colors.surface : colors.background, borderColor: colors.border }]}><Label bold={option.value === value}>{option.label}</Label></Pressable>)}{!options.length && <Label muted>No options yet. Add one in Settings or Accounts.</Label>}</ScrollView></SafeAreaView></Modal>
   </View>;
 }
-export function Screen({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
+export function Screen({ title, children, action, scrollEnabled = true }: { title: string; children: React.ReactNode; action?: React.ReactNode; scrollEnabled?: boolean }) {
   const { colors } = useApp();
-  return <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.screen}><Row><Label bold size={24}>{title}</Label>{action}</Row>{children}</ScrollView></SafeAreaView>;
+  return <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}><DragScroll scrollEnabled={scrollEnabled} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.screen}><Row><Label bold size={24}>{title}</Label>{action}</Row>{children}</DragScroll></SafeAreaView>;
 }
 export function Sheet({ title, visible, onClose, children }: { title: string; visible: boolean; onClose: () => void; children: React.ReactNode }) {
   const { colors, locked } = useApp();

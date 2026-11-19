@@ -90,8 +90,8 @@ export function valuationRate(data: FinancialData, currency: string, date = toda
   ensure(candidates.length > 0, `Missing ${currency} -> ${data.reportingCurrency} valuation rate on or before ${date}. Add a dated rate in Settings.`);
   return candidates[0].rate;
 }
-export function netWorth(data: FinancialData, date = today()) {
-  return safeAmount(data.accounts.reduce((total, a) => {
+export function netWorth(data: FinancialData, date = today(), accounts = data.accounts) {
+  return safeAmount(accounts.reduce((total, a) => {
     const balance = accountBalance(data, a, date);
     return total + BigInt(balance === 0 ? 0 : convert(balance, a.currency, data.reportingCurrency, valuationRate(data, a.currency, date)));
   }, 0n));

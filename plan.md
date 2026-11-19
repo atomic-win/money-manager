@@ -3,7 +3,7 @@
 ## Status and delivery
 
 The initial implementation was committed as b21932e. The Account Group extension plan
-is finalized; do not implement it until the user explicitly authorizes it.
+was committed as 8242239 and implementation was authorized on November 19, 2026.
 Follow the confirmed scope below. Any further clarification should be one question
 at a time, preferably with objective choices.
 
@@ -139,9 +139,9 @@ annualized_display = 12 * monthly_ema
 - Optional biometric lock with device PIN/password fallback.
 - Do not require an app-specific PIN or cloud login as part of this feature.
 
-## Account Group extension - planning only
+## Account Group extension
 
-- Status: plan finalized on November 19, 2026; implementation is not authorized.
+- Status: implemented locally following authorization on November 19, 2026.
 - Groups are custom, user-created, and independent of account type.
 - Every account must belong to exactly one group.
 - Fresh setups create a General group. The app is pre-release: skip old JSON compatibility
@@ -167,7 +167,7 @@ annualized_display = 12 * monthly_ema
 - Append new groups to the group order. Append new or moved accounts to the destination
   group's account order; preserve the relative order of other accounts.
 
-### Account Group implementation steps (after authorization)
+### Account Group implementation steps
 
 1. Extend the financial schema with stable group IDs, names, ordered groups, required account
    group assignments, and within-group account ordering. Version the new format explicitly.
@@ -205,6 +205,19 @@ annualized_display = 12 * monthly_ema
   requires full-replacement confirmation, and rejects invalid memberships/old formats atomically.
 - Existing incompatible local data is reported, not silently migrated or erased.
 - No group reports, report filters, or other unrelated features are added.
+
+### Account Group implementation notes
+
+- Financial document format is version 2. Groups store id/name/order; accounts store a
+  required groupId and per-group order. Orders are contiguous zero-based positions.
+- Older financial documents are rejected without writes. The SQLite document-table structure
+  remains unchanged; no legacy financial-data migration or automatic reset is performed.
+- Group totals reuse the full ledger and existing net-worth conversion logic, including
+  transfers with source accounts outside the displayed group.
+- Native drag handles support heading/account moves, edge auto-scroll, cancellation, and
+  accessible move-up/down actions. Account drops are constrained to their current group.
+- No dependencies or native build configuration were added for the drag interactions.
+- Android-device gesture verification remains pending the user's Expo portal APK build.
 
 ## Explicitly out of scope
 

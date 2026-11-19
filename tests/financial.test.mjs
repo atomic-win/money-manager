@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { amountInput, convert, createData, firstConflict, parseAmount, parseData, validDate } from '../src/core/model.ts';
 import { accountBalance, aggregate, cardStatement, monthWindow, netWorth, shiftPeriod, valuationRate } from '../src/core/reports.ts';
 
-const account = (id = 'cash', overrides = {}) => ({ id, name: id, kind: 'cash', currency: 'USD', openingBalance: 0, openedOn: '2026-01-01', creditLimit: 0, statementDay: 25, dueDay: 15, ...overrides });
+const account = (id = 'cash', overrides = {}) => ({ id, name: id, groupId: 'general', order: 0, kind: 'cash', currency: 'USD', openingBalance: 0, openedOn: '2026-01-01', creditLimit: 0, statementDay: 25, dueDay: 15, ...overrides });
 const transaction = (id, overrides = {}) => ({ id, kind: 'expense', accountId: 'cash', toAccountId: null, categoryId: 'expense-0', tagId: 'general', amount: 10000, date: '2026-01-10', note: '', reportingRate: '1', transferRate: null, expenseId: null, ...overrides });
 function fixture() { return { ...createData('USD'), accounts: [account()] }; }
 const year = { start: '2026-01-01', end: '2026-12-31' };
@@ -36,7 +36,7 @@ test('invalid dates are rejected without normalizing impossible dates', () => {
 });
 
 test('transfers affect both balances but never income or expense reports', () => {
-  const d = fixture(); d.accounts.push(account('euro', { currency: 'EUR' }));
+  const d = fixture(); d.accounts.push(account('euro', { currency: 'EUR', order: 1 }));
   d.transactions.push(transaction('transfer', { kind: 'transfer', categoryId: null, toAccountId: 'euro', transferRate: '0.9' }));
   parseData(d);
   assert.equal(accountBalance(d, d.accounts[0], '2026-12-31'), -10000);
@@ -153,7 +153,7 @@ test('adjustments correct balances without being income or expenses', () => {
 });
 
 test('credit statement debt and transfer repayments avoid expense double-counting', () => {
-  const d = fixture(); d.accounts.push(account('card', { kind: 'credit', creditLimit: 100000, statementDay: 31, dueDay: 15 }));
+  const d = fixture(); d.accounts.push(account('card', { kind: 'credit', creditLimit: 100000, statementDay: 31, dueDay: 15, order: 1 }));
   d.transactions = [transaction('spend', { accountId: 'card', date: '2026-02-10', amount: 10000 }), transaction('pay', { kind: 'transfer', categoryId: null, toAccountId: 'card', transferRate: '1', amount: 4000, date: '2026-03-01' })]; parseData(d);
   assert.deepEqual(cardStatement(d, d.accounts[1], '2026-03-10'), { close: '2026-02-28', due: '2026-03-15', owed: 10000, remaining: 6000 });
   assert.equal(netWorth(d, '2026-03-10'), -10000);
@@ -181,7 +181,7 @@ test('invalid import does not mutate original data and rejects schema, duplicate
   const d = fixture(); d.transactions.push(transaction('a')); const before = JSON.stringify(d);
   const invalid = structuredClone(d); invalid.transactions.push({ ...invalid.transactions[0] });
   assert.throws(() => parseData(invalid), /Duplicate/);
-  assert.throws(() => parseData({ ...d, schemaVersion: 2 }), /schema version/);
+  assert.throws(() => parseData({ ...d, schemaVersion: 1 }), /schema version/);
   assert.throws(() => parseData({ ...d, extra: true }), /Unknown field/);
   invalid.transactions = [transaction('a', { accountId: 'missing' })]; assert.throws(() => parseData(invalid), /Missing account/);
   invalid.transactions = [transaction('a', { extra: 'unsupported' })]; assert.throws(() => parseData(invalid), /Unknown field/);

@@ -3,13 +3,14 @@ export const accountKinds = ['cash', 'bank', 'credit', 'wallet', 'asset'] as con
 export const transactionKinds = ['income', 'expense', 'transfer', 'refund', 'adjustment'] as const;
 export type AccountKind = typeof accountKinds[number];
 export type TransactionKind = typeof transactionKinds[number];
-export type Account = { id: string; name: string; kind: AccountKind; currency: string; openingBalance: number; openedOn: string; creditLimit: number; statementDay: number; dueDay: number };
+export type AccountGroup = { id: string; name: string; order: number };
+export type Account = { id: string; name: string; groupId: string; order: number; kind: AccountKind; currency: string; openingBalance: number; openedOn: string; creditLimit: number; statementDay: number; dueDay: number };
 export type Category = { id: string; name: string; kind: 'income' | 'expense'; parentId: string | null; archived: boolean };
 export type Tag = { id: string; name: string; archived: boolean };
 export type Transaction = { id: string; kind: TransactionKind; accountId: string; toAccountId: string | null; categoryId: string | null; tagId: string; amount: number; date: string; note: string; reportingRate: string; transferRate: string | null; expenseId: string | null };
 export type Rate = { id: string; currency: string; date: string; rate: string };
 export type Valuation = { id: string; accountId: string; date: string; amount: number };
-export type FinancialData = { schemaVersion: 1; reportingCurrency: string; accounts: Account[]; categories: Category[]; tags: Tag[]; transactions: Transaction[]; rates: Rate[]; valuations: Valuation[] };
+export type FinancialData = { schemaVersion: 2; reportingCurrency: string; groups: AccountGroup[]; accounts: Account[]; categories: Category[]; tags: Tag[]; transactions: Transaction[]; rates: Rate[]; valuations: Valuation[] };
 export type Preferences = { theme: 'system' | 'light' | 'dark'; alpha: number; lock: boolean };
 export const defaultPreferences: Preferences = { theme: 'system', alpha: 0.2, lock: false };
 
@@ -70,7 +71,7 @@ export function convert(amount: number, source: string, destination: string, rat
 }
 export function createData(reportingCurrency: string): FinancialData {
   digits(reportingCurrency);
-  return { schemaVersion: 1, reportingCurrency, accounts: [], transactions: [], rates: [], valuations: [], tags: [{ id: 'general', name: 'General', archived: false }], categories: [
+  return { schemaVersion: 2, reportingCurrency, groups: [{ id: 'general', name: 'General', order: 0 }], accounts: [], transactions: [], rates: [], valuations: [], tags: [{ id: 'general', name: 'General', archived: false }], categories: [
     ...['Food', 'Transport', 'Home', 'Health', 'Shopping', 'Other expenses'].map((name, i): Category => ({ id: `expense-${i}`, name, kind: 'expense', parentId: null, archived: false })),
     ...['Salary', 'Other income'].map((name, i): Category => ({ id: `income-${i}`, name, kind: 'income', parentId: null, archived: false })),
   ] };
@@ -102,11 +103,12 @@ function id(value: Record<string, unknown>) { return string(value.id, 'Record ID
 
 export function parseData(value: unknown): FinancialData {
   const o = object(value, 'Financial data');
-  ensure(o.schemaVersion === 1, 'Unsupported JSON schema version. Expected version 1.');
-  ensure(Object.keys(o).every(key => ['schemaVersion', 'reportingCurrency', 'accounts', 'categories', 'tags', 'transactions', 'rates', 'valuations'].includes(key)), 'Unknown field in JSON document; use a supported export format.');
+  ensure(o.schemaVersion === 2, 'Incompatible financial data schema version. This app requires group-aware version 2. Older data is not migrated or erased.');
+  ensure(Object.keys(o).every(key => ['schemaVersion', 'reportingCurrency', 'groups', 'accounts', 'categories', 'tags', 'transactions', 'rates', 'valuations'].includes(key)), 'Unknown field in JSON document; use a supported export format.');
   const data: FinancialData = {
-    schemaVersion: 1, reportingCurrency: string(o.reportingCurrency, 'Reporting currency'),
-    accounts: list(o.accounts, 'Accounts', a => ({ id: id(a), name: string(a.name, 'Account name'), kind: member(a.kind, accountKinds, 'account type'), currency: string(a.currency, 'Account currency'), openingBalance: integer(a.openingBalance, 'Opening balance'), openedOn: string(a.openedOn, 'Opening date'), creditLimit: integer(a.creditLimit, 'Credit limit'), statementDay: integer(a.statementDay, 'Statement day'), dueDay: integer(a.dueDay, 'Due day') })),
+    schemaVersion: 2, reportingCurrency: string(o.reportingCurrency, 'Reporting currency'),
+    groups: list(o.groups, 'Groups', g => ({ id: id(g), name: string(g.name, 'Group name'), order: integer(g.order, 'Group order') })),
+    accounts: list(o.accounts, 'Accounts', a => ({ id: id(a), name: string(a.name, 'Account name'), groupId: string(a.groupId, 'Account group'), order: integer(a.order, 'Account order'), kind: member(a.kind, accountKinds, 'account type'), currency: string(a.currency, 'Account currency'), openingBalance: integer(a.openingBalance, 'Opening balance'), openedOn: string(a.openedOn, 'Opening date'), creditLimit: integer(a.creditLimit, 'Credit limit'), statementDay: integer(a.statementDay, 'Statement day'), dueDay: integer(a.dueDay, 'Due day') })),
     categories: list(o.categories, 'Categories', c => ({ id: id(c), name: string(c.name, 'Category name'), kind: member(c.kind, ['income', 'expense'], 'category type'), parentId: nullable(c.parentId, 'Parent category'), archived: bool(c.archived) })),
     tags: list(o.tags, 'Tags', t => ({ id: id(t), name: string(t.name, 'Tag name'), archived: bool(t.archived) })),
     transactions: list(o.transactions, 'Transactions', t => ({ id: id(t), kind: member(t.kind, transactionKinds, 'transaction type'), accountId: string(t.accountId, 'Account ID'), toAccountId: nullable(t.toAccountId, 'Destination account'), categoryId: nullable(t.categoryId, 'Category'), tagId: string(t.tagId, 'Tag'), amount: integer(t.amount, 'Amount'), date: string(t.date, 'Transaction date'), note: string(t.note, 'Note', true), reportingRate: string(t.reportingRate, 'Reporting rate'), transferRate: nullable(t.transferRate, 'Transfer rate'), expenseId: nullable(t.expenseId, 'Original expense') })),
@@ -119,14 +121,23 @@ export function parseData(value: unknown): FinancialData {
 
 export function validateData(data: FinancialData) {
   digits(data.reportingCurrency);
-  for (const records of [data.accounts, data.categories, data.tags, data.transactions, data.rates, data.valuations]) {
+  for (const records of [data.groups, data.accounts, data.categories, data.tags, data.transactions, data.rates, data.valuations]) {
     ensure(new Set(records.map(r => r.id)).size === records.length, 'Duplicate record IDs in the same collection.');
   }
   const accounts = new Map(data.accounts.map(a => [a.id, a]));
   const categories = new Map(data.categories.map(c => [c.id, c]));
   const tags = new Set(data.tags.map(t => t.id));
   const transactions = new Map(data.transactions.map(t => [t.id, t]));
+  const groupIds = new Set(data.groups.map(g => g.id));
+  ensure(new Set(data.groups.map(g => g.name.trim().toLowerCase())).size === data.groups.length, 'Group names must be unique, ignoring case and surrounding spaces.');
+  const validOrder = (records: { order: number }[]) => [...records].sort((a, b) => a.order - b.order).every((record, index) => record.order === index);
+  ensure(validOrder(data.groups), 'Group order must contain each position from zero exactly once.');
+  for (const group of data.groups) {
+    ensure(group.name.trim().length > 0, 'Enter a group name.');
+    ensure(validOrder(data.accounts.filter(a => a.groupId === group.id)), `Invalid account order in group ${group.name}.`);
+  }
   for (const a of data.accounts) {
+    ensure(groupIds.has(a.groupId), `Account ${a.name} must belong to one existing group.`);
     digits(a.currency); ensure(validDate(a.openedOn), `Invalid opening date for ${a.name}.`);
     ensure(a.creditLimit >= 0, 'Credit limit cannot be negative.');
     ensure(a.statementDay >= 1 && a.statementDay <= 31 && a.dueDay >= 1 && a.dueDay <= 31, 'Statement and due days must be from 1 to 31.');
@@ -179,7 +190,7 @@ export function validateData(data: FinancialData) {
 
 export function firstConflict(existing: FinancialData, incoming: FinancialData): string | null {
   if (existing.reportingCurrency !== incoming.reportingCurrency) return `Reporting currency: ${existing.reportingCurrency} -> ${incoming.reportingCurrency}`;
-  for (const key of ['accounts', 'categories', 'tags', 'transactions', 'rates', 'valuations'] as const) {
+  for (const key of ['groups', 'accounts', 'categories', 'tags', 'transactions', 'rates', 'valuations'] as const) {
     const old = new Map<string, object>(existing[key].map(record => [record.id, record]));
     for (const record of incoming[key]) {
       const previous = old.get(record.id);
