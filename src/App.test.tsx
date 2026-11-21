@@ -5,9 +5,14 @@ import App from './App'
 import { transaction, workbookFile } from '@/test/workbook'
 import { WORKBOOK_STORAGE_KEY } from '@/lib/workbook-storage'
 
-beforeEach(() => localStorage.removeItem(WORKBOOK_STORAGE_KEY))
+beforeEach(() => {
+  localStorage.removeItem(WORKBOOK_STORAGE_KEY)
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 10, 21, 12))
+})
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.useRealTimers()
   localStorage.removeItem('other-app:test')
 })
 
@@ -70,6 +75,10 @@ it('filters all four totals by month, calendar year, and inclusive custom dates'
     transaction('Investments', 'Transfer-Out', 10, 'Bank', '01-02-2026 00:00:00'),
   ]))
   const selector = screen.getByLabelText('Date range')
+  expect(selector).toHaveValue('year')
+  expect(screen.getByLabelText('Year (January-December)')).toHaveValue('2026')
+  expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('200.00')
+  await user.selectOptions(selector, 'all')
   expect(selector).toHaveValue('all')
   expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('300.00')
   expect(screen.getByRole('row', { name: /Surplus/ })).toHaveTextContent('240.00')
@@ -136,7 +145,9 @@ it('keeps the selected period on import failure and resets it only on a successf
   expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('10.00')
 
   await user.upload(input, xls('replacement.xlsx', [transaction('Bank', 'Income', 30, 'General', '01-03-2027')]))
-  expect(screen.getByLabelText('Date range')).toHaveValue('all')
+  expect(screen.getByLabelText('Date range')).toHaveValue('year')
+  expect(screen.getByLabelText('Year (January-December)')).toHaveValue('2026')
+  expect(screen.getByText('No transactions in this period.')).toBeInTheDocument()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   await user.selectOptions(screen.getByLabelText('Date range'), 'month')
   expect(screen.getByLabelText('Month')).toHaveValue('2027-03')
@@ -175,13 +186,37 @@ it('restores the workbook and filename after remount and can still filter all im
   unmount()
   render(<App />)
   expect(screen.getByRole('status')).toHaveTextContent('saved.xlsx - 3 transactions imported.')
-  expect(screen.getByLabelText('Date range')).toHaveValue('all')
+  expect(screen.getByLabelText('Date range')).toHaveValue('year')
+  expect(screen.getByLabelText('Year (January-December)')).toHaveValue('2026')
+  expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('200.00')
+  expect(screen.getByRole('row', { name: /Surplus/ })).toHaveTextContent('150.00')
+  await user.selectOptions(screen.getByLabelText('Date range'), 'all')
   expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('300.00')
   expect(screen.getByRole('row', { name: /Surplus/ })).toHaveTextContent('250.00')
   await user.selectOptions(screen.getByLabelText('Date range'), 'year')
   await user.selectOptions(screen.getByLabelText('Year (January-December)'), '2025')
   expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('100.00')
   expect(screen.getByRole('row', { name: /Investment/ })).toHaveTextContent('0.00')
+})
+
+it('uses the browser current year even when absent from the file and picks up a new year on reload', async () => {
+  vi.setSystemTime(new Date(2028, 11, 31, 12))
+  const user = userEvent.setup()
+  const { unmount } = render(<App />)
+  expect(screen.getByLabelText('Date range')).toHaveValue('year')
+  expect(screen.getByLabelText('Year (January-December)')).toHaveValue('2028')
+  await user.upload(screen.getByLabelText('Choose an Excel file'), xls('other-years.xlsx', [
+    transaction('Bank', 'Income', 10, 'General', '01-01-2025'),
+    transaction('Bank', 'Income', 20, 'General', '01-01-2029'),
+  ]))
+  expect(screen.getByLabelText('Year (January-December)')).toHaveValue('2028')
+  expect(screen.getByText('No transactions in this period.')).toBeInTheDocument()
+  expect(screen.getAllByRole('cell', { name: 'N/A' })).toHaveLength(4)
+  unmount()
+  vi.setSystemTime(new Date(2029, 0, 1, 12))
+  render(<App />)
+  expect(screen.getByLabelText('Year (January-December)')).toHaveValue('2029')
+  expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('20.00')
 })
 
 it.each(['QuotaExceededError', 'SecurityError'])('preserves the previous data when saving fails with %s', async (name) => {

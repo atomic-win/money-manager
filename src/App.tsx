@@ -34,6 +34,10 @@ function errorMessage(error: unknown): string {
   return error instanceof Error || error instanceof DOMException ? error.message : 'Unknown error'
 }
 
+function currentCalendarYear(): string {
+  return String(new Date().getFullYear())
+}
+
 function restoreImport(): ImportState {
   try {
     const saved = loadWorkbook()
@@ -48,16 +52,19 @@ function restoreImport(): ImportState {
 }
 
 function App() {
+  const [currentYear, setCurrentYear] = useState(currentCalendarYear)
   const [{ imported, storageError }, setImportState] = useState(restoreImport)
   const [issues, setIssues] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
-  const [mode, setMode] = useState('all')
+  const [mode, setMode] = useState('year')
   const [month, setMonth] = useState(imported?.lastDate.slice(0, 7) ?? '')
-  const [year, setYear] = useState(imported?.lastDate.slice(0, 4) ?? '')
+  const [year, setYear] = useState(currentYear)
   const [start, setStart] = useState(imported?.firstDate ?? '')
   const [end, setEnd] = useState(imported?.lastDate ?? '')
 
-  const years = useMemo(() => [...new Set(imported?.data.transactions.map((row) => row.date.slice(0, 4)))].sort().reverse(), [imported])
+  const years = useMemo(() => [...new Set([
+    currentYear, ...(imported?.data.transactions.map((row) => row.date.slice(0, 4)) ?? []),
+  ])].sort().reverse(), [imported, currentYear])
   const period = useMemo(() => {
     if (!imported) return { summary: null, error: null }
     let transactions = imported.data.transactions
@@ -98,10 +105,12 @@ function App() {
       const data = await file.arrayBuffer()
       const result = prepareImport(data, file.name)
       saveWorkbook({ filename: file.name, content: data })
+      const defaultYear = currentCalendarYear()
+      setCurrentYear(defaultYear)
       setImportState({ imported: result, storageError: null })
-      setMode('all')
+      setMode('year')
       setMonth(result.lastDate.slice(0, 7))
-      setYear(result.lastDate.slice(0, 4))
+      setYear(defaultYear)
       setStart(result.firstDate)
       setEnd(result.lastDate)
     } catch (error) {
@@ -116,11 +125,13 @@ function App() {
   function clearSavedData() {
     try {
       clearWorkbook()
+      const defaultYear = currentCalendarYear()
+      setCurrentYear(defaultYear)
       setImportState({ imported: null, storageError: null })
       setIssues([])
-      setMode('all')
+      setMode('year')
       setMonth('')
-      setYear('')
+      setYear(defaultYear)
       setStart('')
       setEnd('')
     } catch (error) {
@@ -158,7 +169,7 @@ function App() {
               aria-describedby="upload-help" className="h-auto min-h-11 bg-white file:mr-3 file:cursor-pointer" />
             <p id="upload-help" className="mt-3 text-xs leading-relaxed text-muted-foreground">
               Each successful upload replaces the saved data. Your file stays in this browser and is restored after refresh.
-              The date range starts at All dates on upload or reload.
+              The date range starts at the current calendar year on upload or reload.
             </p>
           </div>
           <p className="text-sm leading-relaxed text-muted-foreground">

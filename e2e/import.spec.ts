@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { testAccounts, transaction, workbookFile } from '../src/test/workbook.ts'
 
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-21T12:00:00Z'))
+})
+
 test('imports XLSX, validates accounts, replaces with XLS, and fits a mobile screen', async ({ page }) => {
   // Override only the editable config module; exercise the real XLS parser and UI.
   await page.route('**/src/config/accounts.json*', (route) => route.fulfill({
@@ -91,6 +95,9 @@ test('selects months, calendar years, and inclusive custom ranges on mobile', as
     ], undefined, 'xlsx')),
   })
   const selector = page.getByLabel('Date range')
+  await expect(selector).toHaveValue('year')
+  await expect(page.getByLabel('Year (January-December)')).toHaveValue('2026')
+  await expect(page.getByRole('row', { name: /Income/ })).toContainText('200.00')
   await selector.selectOption('month')
   await page.getByLabel('Month', { exact: true }).fill('2026-01')
   await expect(page.getByRole('row', { name: /Income/ })).toContainText('200.00')
@@ -120,6 +127,10 @@ test('selects months, calendar years, and inclusive custom ranges on mobile', as
   await expect(page.getByRole('row', { name: /Investment/ })).toContainText('0.00')
   await selector.selectOption('all')
   await expect(page.getByRole('row', { name: /Income/ })).toContainText('300.00')
+  await page.reload()
+  await expect(selector).toHaveValue('year')
+  await expect(page.getByLabel('Year (January-December)')).toHaveValue('2026')
+  await expect(page.getByRole('row', { name: /Income/ })).toContainText('200.00')
 })
 
 test('revalidates saved data using the current account configuration on reload', async ({ page }) => {

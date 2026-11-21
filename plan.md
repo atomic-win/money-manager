@@ -16,11 +16,11 @@ The four-row summary with percentage-of-income values, date filtering, and brows
 | Expense | Total expenses across all accounts | Expense / Income x 100 |
 | Surplus | Income minus Expense minus Investment | Surplus / Income x 100 |
 
-- Calculate totals for All dates (default), a selected Month, a calendar Year (January-December), or a Custom date range.
+- Calculate totals for a calendar Year (January-December, defaulting to the browser's current year), All dates, a selected Month, or a Custom date range.
 - Custom date endpoints are inclusive; date filtering uses the spreadsheet's calendar dates without timezone conversion.
-- Month/year controls start with the latest date in the uploaded file; successful replacement uploads reset to All dates.
+- The Month control starts with the latest month in the uploaded file. Startup, reload, clearing data, and successful replacement uploads select Year and the current calendar year, even if that year has no transactions.
 - A successful replacement upload recalculates the table; no merging.
-- Persist the original workbook and filename in localStorage; restore and revalidate it against the current account config on reload. Date filters reset to All dates.
+- Persist the original workbook and filename in localStorage; restore and revalidate it against the current account config on reload. Date filters reset to the current calendar year.
 - Provide a Clear saved data action affecting only this app's saved workbook. Report restore/save/clear failures explicitly; failed imports or storage writes preserve the prior successful dataset.
 - Keep the import, account configuration, validation, date selection, browser persistence, and calculations needed for this table. Other previously discussed features are outside the current scope; TanStack Charts is deferred because this version has no charts.
 
@@ -84,6 +84,7 @@ Example supplied:
 - [x] Save and restore successful uploads in localStorage, with explicit errors and a clear-data action.
 - [x] Verify reload, replacement, config revalidation, corrupt data, and storage-failure behavior.
 - [x] Add and validate the percentage-of-income column, including zero-income periods and signed percentages.
+- [x] Default to Year and the current calendar year; verify missing-year data and reload behavior.
 
 ## Running the app
 
@@ -91,7 +92,7 @@ Example supplied:
 2. Edit `src/config/accounts.json`, adding exact account names to `investmentAccounts` or `defaultAccounts`. Both lists intentionally start empty. Include transfer destinations; do not list an account twice.
 3. Save the config and upload the Excel file in the app. For a production deployment, rebuild after changing the config.
 4. Use Date range above the table to select All dates, Month, Year, or Custom range. Empty periods show zero totals; invalid or incomplete ranges show an error instead of totals.
-5. Successful uploads are saved automatically in this browser. Reloading restores the workbook using the current account config and resets date selection to All dates. Use Clear saved data to remove it.
+5. Successful uploads are saved automatically in this browser. Reloading restores the workbook using the current account config and resets date selection to Year and the current calendar year. Use Clear saved data to remove it.
 
 ## Import boundaries
 
@@ -105,7 +106,7 @@ Example supplied:
 
 ## Validation completed
 
-- 45 unit/component tests cover calculations, transfers, date filtering, import validation, surplus, signed and rounded percentages, zero-income periods, saved-data restoration, corrupt storage, blocked storage, quota errors, and clearing only this app's saved data.
+- 46 unit/component tests cover calculations, transfers, date filtering, current-year defaults and year rollover, import validation, surplus, signed and rounded percentages, zero-income periods, saved-data restoration, corrupt storage, blocked storage, quota errors, and clearing only this app's saved data.
 - 4 Chromium browser tests cover real XLSX/XLS uploads, account errors, all four totals and percentages, date selection, persistent replacement behavior, reload, clearing saved data, current-config revalidation, and mobile layout.
 - TypeScript build and lint passed; production build passed with a non-blocking bundle-size warning from the spreadsheet parser.
 - Browser checks use generated Excel fixtures; the user's full export has not been supplied.
