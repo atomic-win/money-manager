@@ -65,14 +65,18 @@ function App() {
   const [filterState, setFilterState] = useState(() => restoreFilters({
     mode: 'year', month: imported?.lastDate.slice(0, 7) ?? '', year: currentYear,
     start: imported?.firstDate ?? '', end: imported?.lastDate ?? '', emaEnabled: false, decayRate: '0.2',
+    dataStartDate: '',
   }))
-  const { mode, month, year, start, end, emaEnabled, decayRate } = filterState.settings
+  const { mode, month, year, start, end, dataStartDate, emaEnabled, decayRate } = filterState.settings
   const emaSupported = mode === 'month' || mode === 'year'
   const emaActive = emaEnabled && emaSupported
+  const consideredTransactions = useMemo(() => dataStartDate
+    ? imported?.data.transactions.filter((row) => row.date >= dataStartDate)
+    : imported?.data.transactions, [imported, dataStartDate])
 
   const years = useMemo(() => [...new Set([
-    currentYear, year, ...(imported?.data.transactions.map((row) => row.date.slice(0, 4)) ?? []),
-  ])].sort().reverse(), [imported, currentYear, year])
+    currentYear, year, ...(consideredTransactions?.map((row) => row.date.slice(0, 4)) ?? []),
+  ])].sort().reverse(), [consideredTransactions, currentYear, year])
   const previousWindow = adjacentDateWindow({ mode, month, year, start, end }, -1)
   const nextWindow = adjacentDateWindow({ mode, month, year, start, end }, 1)
 
@@ -93,7 +97,7 @@ function App() {
   const options = useMemo<PeriodOptions>(() => ({
     window: { mode, month, year, start, end }, ema: emaActive, alpha: Number(decayRate), currentMonth,
   }), [mode, month, year, start, end, emaActive, decayRate, currentMonth])
-  const period = useMemo(() => getPeriodSummary(imported?.data.transactions, options), [imported, options])
+  const period = useMemo(() => getPeriodSummary(consideredTransactions, options), [consideredTransactions, options])
 
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0]
@@ -162,6 +166,15 @@ function App() {
             <CardContent>
               <fieldset disabled={!imported || loading} className="grid min-w-0 gap-4">
                 <legend className="sr-only">Summary filters</legend>
+                <div className="min-w-0 space-y-2 border-b pb-4">
+                  <label htmlFor="data-start-date" className="text-sm font-medium">Data start date</label>
+                  <Input id="data-start-date" type="date" min="0001-01-01" max="9999-12-31" value={dataStartDate}
+                    onChange={(event) => updateFilters({ dataStartDate: event.currentTarget.value })}
+                    aria-describedby="data-start-help" />
+                  <p id="data-start-help" className="text-xs text-muted-foreground">
+                    Include data on or after this date in every table, chart, and EMA calculation. Leave blank to include all data.
+                  </p>
+                </div>
                 <div className="min-w-0 space-y-2">
                   <label htmlFor="date-range" className="text-sm font-medium">Date range</label>
                   <select id="date-range" value={mode} onChange={(event) => {
@@ -308,7 +321,7 @@ function App() {
           )}
         </aside>
 
-        <DashboardContext.Provider value={{ transactions: imported?.data.transactions, options, period, loading }}>
+        <DashboardContext.Provider value={{ transactions: consideredTransactions, dataStartDate, options, period, loading }}>
           <Outlet />
         </DashboardContext.Provider>
       </div>

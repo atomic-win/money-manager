@@ -10,7 +10,7 @@ import { decodeSubcategory, expenseLink } from '@/lib/expense-navigation'
 import { getPeriodSummary } from '@/lib/period-summary'
 
 function ExpenseBreakdown({ categoryType, category, subcategory }: ExpenseScope) {
-  const { transactions, options } = useDashboard()
+  const { transactions, options, dataStartDate } = useDashboard()
   const groups = useMemo(() => transactions ? expenseGroups(transactions, { categoryType, category, subcategory }) : [],
     [transactions, categoryType, category, subcategory])
   const series = useMemo(() => groups.map((group, index) => ({
@@ -52,7 +52,9 @@ function ExpenseBreakdown({ categoryType, category, subcategory }: ExpenseScope)
       {!exists ? (
         <div className="rounded-xl border bg-card p-6">
           <h2 id="summary-title" className="text-lg font-semibold">Expense breakdown not found</h2>
-          <p role="alert" className="mt-2 text-sm text-muted-foreground">The selected category type, category, or subcategory is not present in the imported workbook.</p>
+          <p role="alert" className="mt-2 text-sm text-muted-foreground">{dataStartDate
+            ? 'The selected breakdown has no expenses on or after the data start date.'
+            : 'The selected category type, category, or subcategory is not present in the imported workbook.'}</p>
         </div>
       ) : (
         <>
@@ -69,13 +71,14 @@ function ExpenseBreakdown({ categoryType, category, subcategory }: ExpenseScope)
             </p>
           )}
           <MonthlyHistoryChart series={series} mode={options.window.mode} ema={options.ema}
-            alpha={options.alpha} currentMonth={options.currentMonth}
+            alpha={options.alpha} currentMonth={options.currentMonth} dataStartDate={dataStartDate}
             title={chartTitle} ariaLabel={`Monthly expenses by ${typeLabel.toLowerCase()}`}
-            emptyMessage="No expenses to chart. Upload a workbook with configured expense categories." />
+            emptyMessage={transactions && dataStartDate ? 'No expenses match the data start date and selected breakdown.'
+              : 'No expenses to chart. Upload a workbook with configured expense categories.'} />
           {isLeaf && <ExpenseTransactions categoryType={categoryType} category={category} subcategory={subcategory} />}
           <p className="mt-5 px-1 text-xs leading-relaxed text-muted-foreground">
             Expense categories are grouped using src/config/expense-categories.json. Percentages use total income from all accounts,
-            not total expenses. The chart covers the full workbook; Year mode uses trailing 12-month sums or annualized EMA.
+            not total expenses. The chart covers workbook history on or after the optional data start date; Year mode uses trailing 12-month sums or annualized EMA.
           </p>
         </>
       )}

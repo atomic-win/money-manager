@@ -31,7 +31,8 @@ export function getPeriodSummary(source: DatedAmounts[] | undefined, options: Pe
       if (throughMonth > currentMonth) return { summary: null, error: null, unavailable: 'EMA is unavailable for future periods.' }
       const summary = summarizeEma(source, throughMonth, alpha, mode === 'year')
       return summary ? { summary, error: null }
-        : { summary: null, error: null, unavailable: 'EMA is unavailable before the first imported month.' }
+        : { summary: null, error: null, unavailable: source.length === 0
+          ? 'EMA is unavailable because no transactions are included.' : 'EMA is unavailable before the first imported month.' }
     }
     return { summary: summarizeTransactions(transactions), error: null }
   } catch (error) {

@@ -4,6 +4,7 @@ import type { PeriodOptions, PeriodResult } from '@/lib/period-summary'
 
 interface DashboardState {
   transactions: DatedAmounts[] | undefined
+  dataStartDate: string
   options: PeriodOptions
   period: PeriodResult
   loading: boolean

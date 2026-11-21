@@ -31,12 +31,13 @@ interface MonthlyHistoryChartProps {
   ema: boolean
   alpha: number
   currentMonth: string
+  dataStartDate?: string
   title?: string
   ariaLabel?: string
   emptyMessage?: string
 }
 
-export function MonthlyHistoryChart({ series, mode, ema, alpha, currentMonth,
+export function MonthlyHistoryChart({ series, mode, ema, alpha, currentMonth, dataStartDate = '',
   title = 'Monthly history', ariaLabel = 'Monthly income, investment, expense, and surplus',
   emptyMessage = 'Upload an Excel file to see monthly history.',
 }: MonthlyHistoryChartProps) {
@@ -90,12 +91,13 @@ export function MonthlyHistoryChart({ series, mode, ema, alpha, currentMonth,
 
   const calculation = ema ? (mode === 'year' ? 'Annualized EMA (12 x monthly EMA)' : 'Monthly EMA')
     : mode === 'year' ? 'Trailing 12-month rolling totals' : 'Monthly totals'
+  const historyDescription = dataStartDate ? `Workbook history from ${dataStartDate} (inclusive)` : 'Full workbook history'
 
   return (
     <Card role="region" aria-labelledby="history-title" className="mt-6 min-w-0 shadow-none">
       <CardHeader>
         <CardTitle id="history-title" className="text-lg">{title}</CardTitle>
-        <CardDescription>{calculation}. Full workbook history, independent of the selected dates.</CardDescription>
+        <CardDescription>{calculation}. {historyDescription}, independent of the selected date window.</CardDescription>
       </CardHeader>
       <CardContent className="min-w-0 space-y-4 px-3 sm:px-6">
         <ul aria-label="Chart series" className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
@@ -111,7 +113,7 @@ export function MonthlyHistoryChart({ series, mode, ema, alpha, currentMonth,
           : (
             <Chart definition={definition} height={340} initialWidth={640}
               ariaLabel={ariaLabel}
-              ariaDescription={`${calculation} across the full workbook. Use arrow keys to explore monthly values and percentages of income.`}
+              ariaDescription={`${calculation}. ${historyDescription}. Use arrow keys to explore monthly values and percentages of income.`}
               renderTooltipBody={({ points }) => (
                 <div className="max-w-[calc(100vw-2rem)] space-y-2 rounded-lg border bg-card p-3 text-xs text-foreground shadow-lg">
                   {points[0] && <p className="font-semibold">{formatMonth(points[0].datum.month)}</p>}

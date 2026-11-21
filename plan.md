@@ -25,10 +25,12 @@ The overview and complete expense drill-down hierarchy are implemented and valid
 - A successful replacement upload recalculates the table; no merging.
 - Persist the original workbook and filename in localStorage; restore and revalidate it against the current account config on reload. Persist filters in a separate versioned localStorage entry.
 - Store mode, month, year, custom start/end dates, EMA enabled state, and decay rate. Report invalid/unreadable saved filters before using defaults; failed filter writes retain the previous settings.
+- Add an optional, persisted Data start date. Include transactions on that date and later before applying date windows or calculating summaries, charts, drill-downs, transaction lists, and EMA. Blank means no cutoff.
+- The cutoff never deletes stored workbook contents or bypasses import/config validation. Clearing it restores access to the original history. Existing saved filters without this field migrate to a blank cutoff.
 - Clear saved data removes the workbook only and preserves saved filters, as requested.
 - Provide a Clear saved data action affecting only this app's saved workbook. Report restore/save/clear failures explicitly; failed imports or storage writes preserve the prior successful dataset.
 - Add a TanStack Charts line chart below the table for Income, Investment, Expense, and Surplus.
-- The chart always spans the first through last month present in the workbook, with one point per calendar month, including zero-transaction months. Selected dates affect the table, not the chart's history extent.
+- The chart spans the first through last included month in the workbook, with one point per calendar month, including zero-transaction months. The global Data start date limits its history; the selected Month/Year/Custom date window does not crop it.
 - Without EMA, Year mode plots trailing 12-month rolling sums; Month, Custom, and All dates plot monthly totals. Early rolling points use the available imported history.
 - With EMA, chart points show monthly EMA or 12 x monthly EMA in Year mode, using the configured decay rate. Future EMA months are unavailable, not projected.
 - Grouped tooltips show each series as value (% of that point's income), using the plotted monthly/rolling/EMA values. Show N/A for percentages when that income is zero.
@@ -109,7 +111,7 @@ Example supplied:
 
 - EMA means exponential moving average of calendar-month totals across the imported history, not a rolling simple average.
 - Formula: EMA = alpha x current month's total + (1 - alpha) x previous EMA. The user chooses alpha, greater than 0 and at most 1; default 0.2.
-- Seed EMA with the first imported month's total. Count subsequent months without transactions as zero.
+- Seed EMA with the first included month's total after the optional Data start date. Count subsequent months without transactions as zero.
 - Month mode shows EMA through the selected month. Year mode shows 12 x monthly EMA through December for past years or the current month for the current year.
 - Future months and years show EMA as unavailable. Periods before the first imported month also have no EMA.
 - Smooth income, expenses, and investment net movement; derive surplus from those values. Percentages use EMA income while enabled.
@@ -148,6 +150,8 @@ Example supplied:
 - [x] Verify drill-down isolation, Unspecified groups, encoded names, filtering, persistence, and original behavior.
 - [x] Persist and restore all filters across reloads and uploads, preserving them when the workbook is cleared.
 - [x] Validate saved-filter schema, storage failures, and the updated persistence behavior.
+- [x] Add and persist the inclusive global Data start date without discarding original data.
+- [x] Verify the cutoff across summaries, charts, EMA, drill-down transactions, reloads, and legacy saved filters.
 
 ## Running the app
 
@@ -158,9 +162,10 @@ Example supplied:
    Use Prev/Next to move to the adjacent month, year, or equal-length custom window.
 5. Successful uploads and filter selections are saved automatically in this browser. Reloading restores the workbook using the current config and keeps your last filters. New uploads also preserve filters. Clear saved data removes only the workbook, not the saved filters.
 6. In Month or Year mode, enable EMA and adjust Decay rate to view smoothed values. Annual EMA is 12 times the monthly EMA at the applicable reference month. The summary identifies the reference month used.
-7. The chart always shows full workbook history with monthly points. Year mode without EMA uses trailing 12-month sums; other non-EMA modes use monthly totals. Hover, tap, or focus the chart and use arrow keys for value (% of income).
+7. The chart shows workbook history on or after the optional Data start date, with monthly points. Year mode without EMA uses trailing 12-month sums; other non-EMA modes use monthly totals. Hover, tap, or focus the chart and use arrow keys for value (% of income).
 8. Click Expense, then a category type, category, and subcategory to drill down. Each level has its own page, totals, chart, and navigation links. Filters and EMA settings carry over.
 9. On an individual subcategory page, the transaction list below the chart shows actual entries in the selected date range, newest first, regardless of EMA. Blank subcategories use Unspecified; all transaction fields and duplicate rows are retained.
+10. Use Data start date at the top of Filters to exclude all earlier transactions from analysis, including EMA history. The boundary date is included. Clear the field to consider the whole workbook again; the original file is never changed.
 
 ## Import boundaries
 
@@ -174,7 +179,7 @@ Example supplied:
 
 ## Validation completed
 
-- 87 unit/component tests cover existing workflows plus saved filter restoration, preservation across uploads and calendar changes, clear-data independence, corrupt settings, and storage-write recovery.
-- 10 Chromium browser tests cover existing workflows plus full filter persistence across reloads, new uploads, and clearing the workbook.
+- 89 unit/component tests cover existing workflows plus inclusive global cutoff totals, EMA re-seeding, empty included data, unchanged workbook storage, and migration of older saved filters.
+- 11 Chromium browser tests cover existing workflows plus cutoff effects on chart points and drill-down transactions, inclusion of the boundary date, reload persistence, and restoring excluded history.
 - TypeScript build and lint passed; production build passed with a non-blocking bundle-size warning from the spreadsheet parser.
 - Browser checks use generated Excel fixtures; the user's full export has not been supplied.

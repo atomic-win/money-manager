@@ -462,6 +462,55 @@ it('keeps the previous filters on storage failure and can retry successfully', a
   expect(screen.getByLabelText('Date range')).toHaveValue('month')
 })
 
+it('applies an inclusive data-start cutoff before all totals and EMA without changing the stored workbook', async () => {
+  const user = userEvent.setup()
+  let view = render(<App />)
+  await user.upload(screen.getByLabelText('Choose an Excel file'), xls('cutoff.xlsx', [
+    transaction('Bank', 'Income', 100, 'Salary', '01-01-2026'),
+    transaction('Bank', 'Expense', 20, 'Groceries', '09-01-2026 23:59:59'),
+    transaction('Bank', 'Income', 50, 'Salary', '10-01-2026 00:00:00'),
+    transaction('Bank', 'Expense', 10, 'Groceries', '10-01-2026 00:00:00'),
+    transaction('Bank', 'Income', 200, 'Salary', '01-02-2026'),
+    transaction('Bank', 'Expense', 40, 'Groceries', '02-02-2026'),
+  ]))
+  const stored = localStorage.getItem(WORKBOOK_STORAGE_KEY)
+  fireEvent.change(screen.getByLabelText('Data start date'), { target: { value: '2026-01-10' } })
+  expect(screen.getByRole('row', { name: /^Income / })).toHaveTextContent('250.00')
+  expect(screen.getByRole('row', { name: /^Expense / })).toHaveTextContent('50.00')
+  await user.selectOptions(screen.getByLabelText('Date range'), 'month')
+  fireEvent.change(screen.getByLabelText('Month'), { target: { value: '2026-01' } })
+  await user.click(screen.getByRole('switch', { name: 'Exponential moving average (EMA)' }))
+  expect(screen.getByRole('row', { name: /^Income / })).toHaveTextContent('50.00')
+  await user.click(screen.getByRole('button', { name: 'Next date window' }))
+  expect(screen.getByRole('row', { name: /^Income / })).toHaveTextContent('80.00')
+  expect(screen.getByRole('row', { name: /^Expense / })).toHaveTextContent('16.00')
+  fireEvent.change(screen.getByLabelText('Data start date'), { target: { value: '2026-02-01' } })
+  expect(screen.getByRole('row', { name: /^Income / })).toHaveTextContent('200.00')
+  view.unmount()
+  view = render(<App />)
+  expect(screen.getByLabelText('Data start date')).toHaveValue('2026-02-01')
+  expect(screen.getByRole('row', { name: /^Income / })).toHaveTextContent('200.00')
+  fireEvent.change(screen.getByLabelText('Data start date'), { target: { value: '' } })
+  expect(screen.getByRole('row', { name: /^Income / })).toHaveTextContent('160.00')
+  expect(localStorage.getItem(WORKBOOK_STORAGE_KEY)).toBe(stored)
+  fireEvent.change(screen.getByLabelText('Data start date'), { target: { value: '2027-01-01' } })
+  expect(screen.getByText('EMA is unavailable because no transactions are included.')).toBeInTheDocument()
+  expect(screen.getByText('No transactions on or after the data start date.')).toBeInTheDocument()
+})
+
+it('loads existing saved filters without a data-start field while preserving their selection', () => {
+  const stored = JSON.stringify({ version: 1, filters: {
+    mode: 'custom', month: '2025-03', year: '2025', start: '2025-03-01', end: '2025-03-15', emaEnabled: false, decayRate: '0.35',
+  } })
+  localStorage.setItem(FILTER_STORAGE_KEY, stored)
+  render(<App />)
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Data start date')).toHaveValue('')
+  expect(screen.getByLabelText('Date range')).toHaveValue('custom')
+  expect(screen.getByLabelText('Start date')).toHaveValue('2025-03-01')
+  expect(localStorage.getItem(FILTER_STORAGE_KEY)).toBe(stored)
+})
+
 it.each(['QuotaExceededError', 'SecurityError'])('preserves the previous data when saving fails with %s', async (name) => {
   const user = userEvent.setup()
   const { unmount } = render(<App />)
