@@ -1,12 +1,12 @@
 import { useMemo, useState, type ChangeEvent } from 'react'
-import { ArrowDownLeft, ArrowUpRight, CircleAlert, FileSpreadsheet, Landmark, Wallet } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, CircleAlert, FileSpreadsheet, Landmark, Wallet } from 'lucide-react'
 import accounts from '@/config/accounts.json'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ImportError, importXls, summarizeTransactions } from '@/lib/import-xls'
-import { isCalendarDate } from '@/lib/dates'
+import { adjacentDateWindow, isCalendarDate, type DateWindow } from '@/lib/dates'
 import { clearWorkbook, loadWorkbook, saveWorkbook } from '@/lib/workbook-storage'
 
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
@@ -63,8 +63,18 @@ function App() {
   const [end, setEnd] = useState(imported?.lastDate ?? '')
 
   const years = useMemo(() => [...new Set([
-    currentYear, ...(imported?.data.transactions.map((row) => row.date.slice(0, 4)) ?? []),
-  ])].sort().reverse(), [imported, currentYear])
+    currentYear, year, ...(imported?.data.transactions.map((row) => row.date.slice(0, 4)) ?? []),
+  ])].sort().reverse(), [imported, currentYear, year])
+  const previousWindow = adjacentDateWindow({ mode, month, year, start, end }, -1)
+  const nextWindow = adjacentDateWindow({ mode, month, year, start, end }, 1)
+
+  function selectWindow(window: DateWindow) {
+    setMonth(window.month)
+    setYear(window.year)
+    setStart(window.start)
+    setEnd(window.end)
+  }
+
   const period = useMemo(() => {
     if (!imported) return { summary: null, error: null }
     let transactions = imported.data.transactions
@@ -259,6 +269,18 @@ function App() {
                 </div>
               </div>
             )}
+            <div className="flex gap-2 sm:col-span-2">
+              <button type="button" aria-label="Previous date window" disabled={!previousWindow}
+                onClick={() => previousWindow && selectWindow(previousWindow)}
+                className="inline-flex items-center gap-1 rounded-md border px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+                <ChevronLeft className="size-4" aria-hidden="true" /> Prev
+              </button>
+              <button type="button" aria-label="Next date window" disabled={!nextWindow}
+                onClick={() => nextWindow && selectWindow(nextWindow)}
+                className="inline-flex items-center gap-1 rounded-md border px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+                Next <ChevronRight className="size-4" aria-hidden="true" />
+              </button>
+            </div>
           </fieldset>
           {period.error && <p id="period-error" role="alert" className="mt-3 text-sm text-destructive">{period.error}</p>}
           {period.summary && (

@@ -133,6 +133,61 @@ it('filters all four totals by month, calendar year, and inclusive custom dates'
   expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(5)
 })
 
+it('navigates years, months, and equal-length custom windows and disables unavailable actions', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  const previous = screen.getByRole('button', { name: 'Previous date window' })
+  const next = screen.getByRole('button', { name: 'Next date window' })
+  expect(previous).toBeDisabled()
+  expect(next).toBeDisabled()
+  await user.upload(screen.getByLabelText('Choose an Excel file'), xls('windows.xlsx', [
+    transaction('Bank', 'Income', 10, 'General', '30-11-2026'),
+    transaction('Bank', 'Income', 20, 'General', '01-12-2026'),
+    transaction('Bank', 'Income', 80, 'General', '01-01-2027'),
+  ]))
+  await user.click(previous)
+  expect(screen.getByLabelText('Year (January-December)')).toHaveValue('2025')
+  expect(screen.getByText('No transactions in this period.')).toBeInTheDocument()
+  await user.click(next)
+  expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('30.00')
+  await user.click(next)
+  expect(screen.getByLabelText('Year (January-December)')).toHaveValue('2027')
+  expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('80.00')
+  await user.click(next)
+  expect(screen.getByLabelText('Year (January-December)')).toHaveValue('2028')
+
+  const selector = screen.getByLabelText('Date range')
+  await user.selectOptions(selector, 'month')
+  await user.click(previous)
+  expect(screen.getByLabelText('Month')).toHaveValue('2026-12')
+  expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('20.00')
+  await user.click(next)
+  expect(screen.getByLabelText('Month')).toHaveValue('2027-01')
+  expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('80.00')
+
+  await user.selectOptions(selector, 'custom')
+  fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2026-12-25' } })
+  fireEvent.change(screen.getByLabelText('End date (inclusive)'), { target: { value: '2026-12-31' } })
+  await user.click(next)
+  expect(screen.getByLabelText('Start date')).toHaveValue('2027-01-01')
+  expect(screen.getByLabelText('End date (inclusive)')).toHaveValue('2027-01-07')
+  expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('80.00')
+  await user.click(previous)
+  expect(screen.getByLabelText('Start date')).toHaveValue('2026-12-25')
+  expect(screen.getByLabelText('End date (inclusive)')).toHaveValue('2026-12-31')
+  fireEvent.change(screen.getByLabelText('End date (inclusive)'), { target: { value: '2026-12-24' } })
+  expect(previous).toBeDisabled()
+  expect(next).toBeDisabled()
+
+  await user.selectOptions(selector, 'all')
+  expect(previous).toBeDisabled()
+  expect(next).toBeDisabled()
+  await user.selectOptions(selector, 'month')
+  fireEvent.change(screen.getByLabelText('Month'), { target: { value: '9999-12' } })
+  expect(previous).toBeEnabled()
+  expect(next).toBeDisabled()
+})
+
 it('keeps the selected period on import failure and resets it only on a successful replacement', async () => {
   const user = userEvent.setup()
   render(<App />)
