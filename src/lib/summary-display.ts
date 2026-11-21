@@ -9,3 +9,5 @@ export const summaryRows = [
   { name: 'Expense', key: 'expensePaise', icon: ArrowUpRight, color: 'bg-rose-50 text-rose-700', stroke: '#be123c' },
   { name: 'Surplus', key: 'surplusPaise', icon: Wallet, color: 'bg-amber-50 text-amber-700', stroke: '#b45309' },
 ] as const
+
+export type SummaryValueKey = (typeof summaryRows)[number]['key']

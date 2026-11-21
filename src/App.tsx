@@ -1,19 +1,19 @@
 import { useMemo, useState, type ChangeEvent } from 'react'
+import { Outlet } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight, CircleAlert, FileSpreadsheet, Wallet } from 'lucide-react'
 import accounts from '@/config/accounts.json'
+import expenseCategories from '@/config/expense-categories.json'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { ImportError, importXls, summarizeTransactions, type ImportSummary } from '@/lib/import-xls'
-import { summarizeEma } from '@/lib/ema'
-import { adjacentDateWindow, isCalendarDate, type DateWindow } from '@/lib/dates'
+import { ImportError, importXls } from '@/lib/import-xls'
+import { adjacentDateWindow, type DateWindow } from '@/lib/dates'
 import { clearWorkbook, loadWorkbook, saveWorkbook } from '@/lib/workbook-storage'
-import { currency, percentage, summaryRows } from '@/lib/summary-display'
-import { MonthlyHistoryChart } from '@/components/monthly-history-chart'
+import { getPeriodSummary, type PeriodOptions } from '@/lib/period-summary'
+import { DashboardContext } from '@/dashboard-context'
 
 function prepareImport(content: ArrayBuffer, filename: string) {
-  const data = importXls(content, accounts)
+  const data = importXls(content, accounts, expenseCategories)
   const firstDate = data.transactions.reduce((first, row) => row.date < first.date ? row : first).date
   const lastDate = data.transactions.reduce((last, row) => row.date > last.date ? row : last).date
   return { data, filename, firstDate, lastDate }
@@ -22,12 +22,6 @@ function prepareImport(content: ArrayBuffer, filename: string) {
 interface ImportState {
   imported: ReturnType<typeof prepareImport> | null
   storageError: string | null
-}
-
-interface PeriodResult {
-  summary: ImportSummary | null
-  error: string | null
-  unavailable?: string
 }
 
 function errorMessage(error: unknown): string {
@@ -47,7 +41,7 @@ function restoreImport(): ImportState {
     const detail = error instanceof ImportError ? error.issues.join(' ') : errorMessage(error)
     return {
       imported: null,
-      storageError: `Could not restore saved data: ${detail} Check your account config and browser storage permissions, or upload your file again.`,
+      storageError: `Could not restore saved data: ${detail} Check your account/category configs and browser storage permissions, or upload your file again.`,
     }
   }
 }
@@ -67,7 +61,6 @@ function App() {
   const [decayRate, setDecayRate] = useState('0.2')
   const emaSupported = mode === 'month' || mode === 'year'
   const emaActive = emaEnabled && emaSupported
-  const emaMonth = mode === 'year' ? (year === currentYear ? currentMonth : `${year}-12`) : month
 
   const years = useMemo(() => [...new Set([
     currentYear, year, ...(imported?.data.transactions.map((row) => row.date.slice(0, 4)) ?? []),
@@ -82,39 +75,10 @@ function App() {
     setEnd(window.end)
   }
 
-  const period = useMemo<PeriodResult>(() => {
-    if (!imported) return { summary: null, error: null }
-    let transactions = imported.data.transactions
-    if (mode === 'all') return { summary: imported.data.summary, error: null }
-    if (mode === 'month') {
-      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !isCalendarDate(`${month}-01`)) {
-        return { summary: null, error: 'Choose a valid month.' }
-      }
-      transactions = transactions.filter((row) => row.date.startsWith(`${month}-`))
-    } else if (mode === 'year') {
-      transactions = transactions.filter((row) => row.date.startsWith(`${year}-`))
-    } else if (mode === 'custom') {
-      if (!isCalendarDate(start) || !isCalendarDate(end)) {
-        return { summary: null, error: 'Choose both a valid start date and end date.' }
-      }
-      if (start > end) return { summary: null, error: 'Start date must be on or before end date.' }
-      transactions = transactions.filter((row) => row.date >= start && row.date <= end)
-    }
-    try {
-      if (emaActive) {
-        if (emaMonth > currentMonth) {
-          return { summary: null, error: null, unavailable: 'EMA is unavailable for future periods.' }
-        }
-        const summary = summarizeEma(imported.data.transactions, emaMonth, Number(decayRate), mode === 'year')
-        return summary ? { summary, error: null }
-          : { summary: null, error: null, unavailable: 'EMA is unavailable before the first imported month.' }
-      }
-      return { summary: summarizeTransactions(transactions), error: null }
-    } catch (error) {
-      if (!(error instanceof ImportError)) throw error
-      return { summary: null, error: error.issues.join(' ') }
-    }
-  }, [imported, mode, month, year, start, end, emaActive, emaMonth, currentMonth, decayRate])
+  const options = useMemo<PeriodOptions>(() => ({
+    window: { mode, month, year, start, end }, ema: emaActive, alpha: Number(decayRate), currentMonth,
+  }), [mode, month, year, start, end, emaActive, decayRate, currentMonth])
+  const period = useMemo(() => getPeriodSummary(imported?.data.transactions, options), [imported, options])
 
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0]
@@ -300,6 +264,10 @@ function App() {
                 <code className="text-xs">investmentAccounts</code> or <code className="text-xs">defaultAccounts</code>.
                 Include transfer destinations too. Save the config, then upload your Excel file.
               </p>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                List each type's expense categories in <code className="break-all rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">src/config/expense-categories.json</code> under{' '}
+                <code className="text-xs">categoryTypes</code>. Each category must appear exactly once. Unlisted expense categories will be reported as errors.
+              </p>
               <p role="status" className="break-words text-sm text-muted-foreground">
                 {loading ? 'Reading your spreadsheet...' : imported
                   ? `${imported.filename} - ${imported.data.summary.transactionCount} transactions imported.`
@@ -334,66 +302,9 @@ function App() {
           )}
         </aside>
 
-        <section aria-labelledby="summary-title" className="min-w-0 lg:col-start-1 lg:row-start-1">
-          <Card className="gap-0 overflow-hidden shadow-none" aria-busy={loading}>
-            <CardHeader className="pb-5">
-              <CardTitle id="summary-title" className="text-lg">Summary</CardTitle>
-              <CardDescription>{emaActive
-                ? mode === 'year' ? 'Annualized EMA (12 x monthly EMA), in Indian rupees.' : 'Monthly EMA, in Indian rupees.'
-                : 'Totals for the selected period, in Indian rupees.'}</CardDescription>
-              {period.unavailable && <p aria-live="polite" className="mt-3 text-sm text-muted-foreground">{period.unavailable}</p>}
-              {period.summary && (
-                <p aria-live="polite" className="mt-3 text-sm text-muted-foreground">
-                  {emaActive ? `EMA through ${emaMonth}, using ${period.summary.transactionCount} transactions from the imported history.`
-                    : period.summary.transactionCount === 0 ? 'No transactions in this period.'
-                    : `${period.summary.transactionCount} transactions in ${mode === 'all' ? 'all dates' : 'the selected period'}.`}
-                </p>
-              )}
-            </CardHeader>
-            <CardContent className="px-0">
-              <Table className="text-xs sm:text-sm">
-                <TableCaption className="sr-only">Income, investment net movement, expense, and surplus totals in INR and as a percentage of income</TableCaption>
-                <TableHeader>
-                  <TableRow className="bg-muted/50 hover:bg-muted/50">
-                    <TableHead className="px-3 sm:px-6">Type</TableHead>
-                    <TableHead className="px-3 text-right sm:px-6">{emaActive ? 'EMA (INR)' : 'Total (INR)'}</TableHead>
-                    <TableHead className="px-3 text-right sm:px-6">% of income</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {summaryRows.map(({ name, key, icon: Icon, color }) => (
-                    <TableRow key={key}>
-                      <TableHead scope="row" className="h-auto px-3 py-5 font-medium text-foreground sm:px-6">
-                        <span className="flex items-center gap-2 sm:gap-3">
-                          <span className={`rounded-lg p-2 ${color}`}><Icon className="size-4" aria-hidden="true" /></span>
-                          {name}
-                        </span>
-                      </TableHead>
-                      <TableCell className="px-3 py-5 text-right text-base font-semibold tabular-nums sm:px-6 sm:text-xl">
-                        {period.summary ? currency.format(period.summary[key] / 100)
-                          : period.unavailable ? 'N/A'
-                          : <span aria-label={imported ? 'Select a valid date range' : 'Not imported'}>--</span>}
-                      </TableCell>
-                      <TableCell className="px-3 py-5 text-right tabular-nums sm:px-6">
-                        {!period.summary ? period.unavailable ? 'N/A' : '--' : period.summary.incomePaise === 0 ? 'N/A'
-                          : percentage.format(period.summary[key] / period.summary.incomePaise)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-          <MonthlyHistoryChart transactions={imported?.data.transactions} mode={mode} ema={emaActive}
-            alpha={Number(decayRate)} currentMonth={currentMonth} />
-          <p className="mt-5 px-1 text-xs leading-relaxed text-muted-foreground">
-            Income and expenses include all accounts and exclude transfers. Investment is net movement in investment accounts,
-            including transfers in and out, not a current balance or market value. Surplus is income minus expenses minus investment.
-            {' '}{emaActive
-              ? 'EMA starts with the first imported month and counts missing months as zero. Percentages use EMA income. N/A means EMA is unavailable or EMA income is zero.'
-              : 'Percentages use income for the selected period; N/A means that income is zero.'}
-          </p>
-        </section>
+        <DashboardContext.Provider value={{ transactions: imported?.data.transactions, options, period, loading }}>
+          <Outlet />
+        </DashboardContext.Provider>
       </div>
     </main>
   )

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { utils, write } from 'xlsx'
-import { ImportError, importXls, summarizeTransactions } from './import-xls'
-import { exportHeaders, testAccounts, transaction, workbookFile } from '@/test/workbook'
+import { ImportError, importXls as importWorkbook, summarizeTransactions, type AccountConfig, type ExpenseCategoryConfig } from './import-xls'
+import { exportHeaders, testAccounts, testCategoryConfig, transaction, workbookFile } from '@/test/workbook'
+
+const importXls = (data: ArrayBuffer, accounts: AccountConfig, categories: ExpenseCategoryConfig = testCategoryConfig) =>
+  importWorkbook(data, accounts, categories)
 
 describe('fixed-format XLS import', () => {
   it('calculates all-account income/expenses and signed investment movement without counting transfers as income', () => {
@@ -172,5 +175,69 @@ describe('fixed-format XLS import', () => {
       transaction('Bank', 'Expense', 50000000000000),
       transaction('Bank', 'Transfer-Out', 50000000000000, 'Investments'),
     ]), testAccounts)).toThrow(ImportError)
+  })
+
+  it('maps only expenses to category types, including investment-account expenses', () => {
+    const { transactions, summary } = importXls(workbookFile([
+      transaction('Bank', 'Income', 1000, 'Unmapped salary category'),
+      transaction('Bank', 'Transfer-Out', 100, 'Investments'),
+      transaction('Bank', 'Expense', 30, 'Groceries'),
+      transaction('Investments', 'Expense', 20, 'Rent'),
+      transaction('Bank', 'Expense', 10, 'Dining'),
+    ]), testAccounts)
+    expect(transactions.map((row) => row.expenseCategoryType)).toEqual([undefined, undefined, 'Needs', 'Needs', 'Wants'])
+    expect(summary.expensePaise).toBe(6000)
+    expect(summary.investmentPaise).toBe(8000)
+  })
+
+  it('reports every unmapped expense category once', () => {
+    try {
+      importXls(workbookFile([
+        transaction('Bank', 'Expense', 10, 'Groceries'),
+        transaction('Bank', 'Expense', 20, 'Dining'),
+        transaction('Bank', 'Expense', 30, 'Groceries'),
+      ]), testAccounts, { categoryTypes: {} })
+      expect.fail('Expected unmapped expense categories')
+    } catch (error) {
+      if (!(error instanceof ImportError)) throw error
+      expect(error.issues).toEqual([
+        'Unlisted expense category: "Dining". Add it to src/config/expense-categories.json and upload again.',
+        'Unlisted expense category: "Groceries". Add it to src/config/expense-categories.json and upload again.',
+      ])
+    }
+  })
+
+  it('rejects missing categories and blank category type mappings', () => {
+    expect(() => importXls(workbookFile([transaction('Bank', 'Expense', 10, '')]), testAccounts)).toThrow(ImportError)
+    expect(() => importXls(workbookFile([transaction('Bank', 'Expense', 10, 'Groceries')]), testAccounts, {
+      categoryTypes: { Needs: [' '] },
+    })).toThrow(ImportError)
+  })
+
+  it('rejects categories repeated within a type or across types', () => {
+    const configs: ExpenseCategoryConfig[] = [
+      { categoryTypes: { Needs: ['Groceries', 'Groceries'] } },
+      { categoryTypes: { Needs: ['Groceries'], Wants: ['Groceries'] } },
+    ]
+    for (const config of configs) {
+      try {
+        importXls(workbookFile([transaction('Bank', 'Expense', 10, 'Groceries')]), testAccounts, config)
+        expect.fail('Expected a duplicate category error')
+      } catch (error) {
+        if (!(error instanceof ImportError)) throw error
+        expect(error.issues).toContain('Config: expense category "Groceries" is listed more than once. Each category must belong to exactly one type.')
+      }
+    }
+  })
+
+  it('reports legacy scalar mappings instead of treating a string as a category list', () => {
+    const config: ExpenseCategoryConfig = JSON.parse('{"categoryTypes":{"Groceries":"Needs"}}')
+    try {
+      importXls(workbookFile([transaction('Bank', 'Expense', 10, 'Groceries')]), testAccounts, config)
+      expect.fail('Expected a category-list error')
+    } catch (error) {
+      if (!(error instanceof ImportError)) throw error
+      expect(error.issues).toEqual(['Config: category type "Groceries" must contain a list of expense category names.'])
+    }
   })
 })

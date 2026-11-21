@@ -1,14 +1,24 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import App from './App'
+import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
+import { createAppRouter } from './router'
 import { transaction, workbookFile } from '@/test/workbook'
 import { WORKBOOK_STORAGE_KEY } from '@/lib/workbook-storage'
 
-beforeEach(() => {
+let testRouter: ReturnType<typeof createAppRouter>
+
+function App() {
+  return <RouterProvider router={testRouter} />
+}
+
+beforeEach(async () => {
   localStorage.removeItem(WORKBOOK_STORAGE_KEY)
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 10, 21, 12))
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  testRouter = createAppRouter(createMemoryHistory({ initialEntries: ['/'] }))
+  await testRouter.load()
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -18,6 +28,10 @@ afterEach(() => {
 
 vi.mock('@/config/accounts.json', () => ({
   default: { defaultAccounts: ['Bank'], investmentAccounts: ['Investments'] },
+}))
+
+vi.mock('@/config/expense-categories.json', () => ({
+  default: { categoryTypes: { Everyday: ['General'], Needs: ['Groceries', 'Rent'], Wants: ['Dining'] } },
 }))
 
 function xls(name: string, rows: unknown[][]) {

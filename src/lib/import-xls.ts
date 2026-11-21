@@ -6,6 +6,10 @@ export interface AccountConfig {
   defaultAccounts: string[]
 }
 
+export interface ExpenseCategoryConfig {
+  categoryTypes: Record<string, string[]>
+}
+
 export interface ImportSummary {
   incomePaise: number
   investmentPaise: number
@@ -19,6 +23,7 @@ export interface DatedAmounts {
   incomePaise: number
   investmentPaise: number
   expensePaise: number
+  expenseCategoryType?: string
 }
 
 export interface ImportResult {
@@ -87,8 +92,37 @@ function amountInPaise(value: unknown): number | undefined {
 const isBlank = (value: unknown) => value == null || (typeof value === 'string' && !value.trim())
 const textCell = (value: unknown) => typeof value === 'string' ? value.trim() : ''
 
-export function importXls(data: ArrayBuffer, config: AccountConfig): ImportResult {
+function configuredCategoryTypes(config: ExpenseCategoryConfig): Map<string, string> {
+  if (typeof config.categoryTypes !== 'object' || config.categoryTypes === null || Array.isArray(config.categoryTypes)) {
+    throw new ImportError(['Config: categoryTypes must map category type names to lists of expense categories.'])
+  }
+  const categoryTypes = new Map<string, string>()
+  const issues: string[] = []
+  for (const [type, categories] of Object.entries(config.categoryTypes)) {
+    if (!type.trim() || type !== type.trim()) {
+      issues.push('Config: category type names must be nonempty and have no surrounding spaces.')
+    }
+    if (!Array.isArray(categories)) {
+      issues.push(`Config: category type "${type}" must contain a list of expense category names.`)
+      continue
+    }
+    for (const category of categories) {
+      if (typeof category !== 'string' || !category.trim() || category !== category.trim()) {
+        issues.push(`Config: "${type}" contains an invalid expense category. Use nonempty names without surrounding spaces.`)
+      } else if (categoryTypes.has(category)) {
+        issues.push(`Config: expense category "${category}" is listed more than once. Each category must belong to exactly one type.`)
+      } else {
+        categoryTypes.set(category, type)
+      }
+    }
+  }
+  if (issues.length) throw new ImportError(issues)
+  return categoryTypes
+}
+
+export function importXls(data: ArrayBuffer, config: AccountConfig, categoryConfig: ExpenseCategoryConfig): ImportResult {
   const { accounts, investments } = configuredAccounts(config)
+  const categoryTypes = configuredCategoryTypes(categoryConfig)
   let workbook
   try {
     workbook = read(data, { type: 'array', raw: true })
@@ -122,6 +156,7 @@ export function importXls(data: ArrayBuffer, config: AccountConfig): ImportResul
 
   const issues: string[] = []
   const unlisted = new Set<string>()
+  const unlistedCategories = new Set<string>()
   const transactions: DatedAmounts[] = []
   const date1904 = Boolean(workbook.Workbook?.WBProps?.date1904)
 
@@ -134,7 +169,13 @@ export function importXls(data: ArrayBuffer, config: AccountConfig): ImportResul
     const destination = type === 'Transfer-Out' ? textCell(row[2]) : ''
     const paise = amountInPaise(row[5])
     const date = parseTransactionDate(row[0], date1904)
+    const category = textCell(row[2])
+    const expenseCategoryType = type === 'Expense' ? categoryTypes.get(category) : undefined
 
+    if (type === 'Expense') {
+      if (!category) issues.push(`${location}: an Expense needs a category in the Category column.`)
+      else if (expenseCategoryType === undefined) unlistedCategories.add(category)
+    }
     if (!date) issues.push(`${location}: Date must be a valid DD-MM-YYYY date, optionally with HH:mm:ss, or an Excel date cell.`)
     if (!account) issues.push(`${location}: the first Account column must contain an account name.`)
     if (account && !accounts.has(account)) unlisted.add(account)
@@ -163,12 +204,15 @@ export function importXls(data: ArrayBuffer, config: AccountConfig): ImportResul
       incomePaise: type === 'Income' ? paise : 0,
       expensePaise: type === 'Expense' ? paise : 0,
       investmentPaise,
+      ...(expenseCategoryType === undefined ? {} : { expenseCategoryType }),
     })
   }
 
   if (unlisted.size) {
     issues.unshift(...[...unlisted].sort().map((name) => `Unlisted account: "${name}". Add it to src/config/accounts.json and upload again.`))
   }
+  issues.push(...[...unlistedCategories].sort().map((category) =>
+    `Unlisted expense category: "${category}". Add it to src/config/expense-categories.json and upload again.`))
   if (!transactions.length && !issues.length) issues.push('The spreadsheet contains no transactions.')
   if (issues.length) throw new ImportError(issues)
 

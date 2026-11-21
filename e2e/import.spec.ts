@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test'
-import { testAccounts, transaction, workbookFile } from '../src/test/workbook.ts'
+import { testAccounts, testCategoryConfig, transaction, workbookFile } from '../src/test/workbook.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-21T12:00:00Z'))
+  await page.route('**/src/config/expense-categories.json*', (route) => route.fulfill({
+    contentType: 'application/javascript', body: `export default ${JSON.stringify(testCategoryConfig)}`,
+  }))
 })
 
 test('imports XLSX, validates accounts, replaces with XLS, and fits a mobile screen', async ({ page }) => {
@@ -254,6 +257,92 @@ test('charts the complete workbook monthly with rolling and EMA values and perce
   await chart.focus()
   await chart.press('Home')
   await expect(tooltip).toContainText('5.00 (N/A)')
+})
+
+test('opens the expense type breakdown with shared filters, percentages, and chart rules', async ({ page }) => {
+  await page.route('**/src/config/accounts.json*', (route) => route.fulfill({
+    contentType: 'application/javascript', body: `export default ${JSON.stringify(testAccounts)}`,
+  }))
+  await page.goto('/')
+  await page.getByLabel('Choose an Excel file').setInputFiles({
+    name: 'expenses.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(workbookFile([
+      transaction('Bank', 'Income', 1000, 'Salary', '01-01-2026'),
+      transaction('Bank', 'Expense', 100, 'Groceries', '02-01-2026'),
+      transaction('Investments', 'Expense', 200, 'Rent', '03-01-2026'),
+      transaction('Bank', 'Income', 1000, 'Salary', '01-02-2026'),
+      transaction('Bank', 'Expense', 100, 'Groceries', '02-02-2026'),
+      transaction('Bank', 'Expense', 50, 'Dining', '03-02-2026'),
+    ], undefined, 'xlsx')),
+  })
+  await page.getByLabel('Date range').selectOption('month')
+  await page.getByRole('switch', { name: 'Exponential moving average (EMA)' }).check()
+  await page.getByLabel('Decay rate').fill('0.5')
+  await page.getByRole('link', { name: 'Expense', exact: true }).click()
+  await expect(page).toHaveURL(/\/expenses$/)
+  await expect(page.getByRole('region', { name: 'Expense breakdown', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Date range')).toHaveValue('month')
+  await expect(page.getByLabel('Month', { exact: true })).toHaveValue('2026-02')
+  await expect(page.getByRole('switch', { name: 'Exponential moving average (EMA)' })).toBeChecked()
+  await expect(page.getByLabel('Decay rate')).toHaveValue('0.5')
+  await expect(page.getByRole('row', { name: /^Needs / })).toContainText('200.00')
+  await expect(page.getByRole('row', { name: /^Needs / }).getByRole('cell', { name: '20.00%' })).toBeVisible()
+  await expect(page.getByRole('row', { name: /^Wants / })).toContainText('25.00')
+  await expect(page.getByRole('row', { name: /^Wants / }).getByRole('cell', { name: '2.50%' })).toBeVisible()
+  const history = page.getByRole('region', { name: 'Expense category history' })
+  const chart = history.getByLabel('Monthly expenses by category type', { exact: true })
+  await chart.focus()
+  await chart.press('End')
+  await expect(history.getByRole('status')).toContainText('200.00 (20.00%)')
+  await expect(history.getByRole('status')).toContainText('25.00 (2.50%)')
+  await page.getByRole('switch', { name: 'Exponential moving average (EMA)' }).uncheck()
+  await page.getByLabel('Date range').selectOption('year')
+  await chart.focus()
+  await chart.press('End')
+  await expect(history.getByRole('status')).toContainText('400.00 (20.00%)')
+  await expect(history.getByRole('status')).toContainText('50.00 (2.50%)')
+  await page.screenshot({ path: 'test-results/expense-breakdown.png', fullPage: true })
+  await page.getByRole('link', { name: 'Back to overview' }).click()
+  await expect(page.getByLabel('Date range')).toHaveValue('year')
+  await expect(page.getByRole('switch', { name: 'Exponential moving average (EMA)' })).not.toBeChecked()
+  await expect(page.getByRole('row', { name: /^Expense / })).toContainText('450.00')
+  await page.goBack()
+  await page.reload()
+  await expect(page).toHaveURL(/\/expenses$/)
+  await expect(page.getByRole('row', { name: /^Needs / })).toContainText('400.00')
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('revalidates expense mappings on restore and preserves valid data after unknown-category imports', async ({ page }) => {
+  let categories: { categoryTypes: Record<string, string[]> } = { categoryTypes: { Needs: ['Groceries'] } }
+  await page.route('**/src/config/accounts.json*', (route) => route.fulfill({
+    contentType: 'application/javascript', body: `export default ${JSON.stringify(testAccounts)}`,
+  }))
+  await page.route('**/src/config/expense-categories.json*', (route) => route.fulfill({
+    contentType: 'application/javascript', body: `export default ${JSON.stringify(categories)}`,
+  }))
+  await page.goto('/expenses')
+  await page.getByLabel('Choose an Excel file').setInputFiles({
+    name: 'groceries.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(workbookFile([transaction('Bank', 'Expense', 25, 'Groceries')], undefined, 'xlsx')),
+  })
+  await expect(page.getByRole('row', { name: /^Needs / })).toContainText('25.00')
+  await expect(page.getByRole('row', { name: /^Needs / }).getByRole('cell', { name: 'N/A' })).toBeVisible()
+  categories = { categoryTypes: {} }
+  await page.reload()
+  await expect(page.getByRole('alert')).toContainText('Unlisted expense category: "Groceries"')
+  categories = { categoryTypes: { Essentials: ['Groceries'] } }
+  await page.reload()
+  await expect(page.getByRole('row', { name: /^Essentials / })).toContainText('25.00')
+  await page.getByLabel('Choose an Excel file').setInputFiles({
+    name: 'unknown.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(workbookFile([transaction('Bank', 'Expense', 50, 'Dining')], undefined, 'xlsx')),
+  })
+  await expect(page.getByRole('alert')).toContainText('Unlisted expense category: "Dining"')
+  await expect(page.getByRole('row', { name: /^Essentials / })).toContainText('25.00')
+  await page.reload()
+  await expect(page.getByRole('row', { name: /^Essentials / })).toContainText('25.00')
 })
 
 test('revalidates saved data using the current account configuration on reload', async ({ page }) => {

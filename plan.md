@@ -2,7 +2,7 @@
 
 ## Status
 
-The summary, filters, and full-history monthly chart below the table are implemented and validated.
+The overview and expense category-type breakdown are implemented and validated, with shared filters and browser-persisted imports.
 
 ## Current scope
 
@@ -38,6 +38,28 @@ The summary, filters, and full-history monthly chart below the table are impleme
 - Default accounts are regular, non-investment accounts.
 - Validate both source accounts and transfer destination accounts against the config.
 - Show a UI error listing every unlisted account; do not silently classify unknown accounts.
+
+## Expense breakdown
+
+- Clicking Expense on the overview opens `/expenses` with one row and chart series per category type present in the imported expenses.
+- Define category types as keys and lists of exact expense Category names as values in `src/config/expense-categories.json` under `categoryTypes`. The config contains the user's Needs example for them to extend.
+- Reject categories listed more than once, within a type or across types; reject scalar values instead of category lists.
+- Require mappings for Expense rows only, including expenses from investment accounts. Income categories and transfer destinations do not require expense mappings.
+- Reject imports/restores with an explicit UI list of unlisted expense categories, just like unlisted accounts.
+- Share imported data, date selection, EMA state, and decay rate across pages; navigation must not reset them.
+- Show type totals and percentages of total income. Reuse the monthly/rolling/EMA chart rules, with income from all accounts as the percentage denominator.
+- Preserve a common full-workbook timeline for every type, including zero observations before a type's first expense, so EMA matches the overall expense calculation.
+
+Example category mapping (replace these names with the categories in your export):
+
+```json
+{
+  "categoryTypes": {
+    "Needs": ["Groceries", "Rent"],
+    "Wants": ["Dining"]
+  }
+}
+```
 
 ## Excel format
 
@@ -109,17 +131,21 @@ Example supplied:
 - [x] Build shared monthly aggregation and chart series, reusing the existing EMA calculations.
 - [x] Add the responsive full-history chart, legend, and value/percentage tooltips below the table.
 - [x] Verify rolling windows, EMA consistency, full-history extent, tooltips, and existing behavior.
+- [x] Add expense-category mapping validation and retained category types.
+- [x] Share dashboard state and summary/chart rendering between overview and `/expenses`.
+- [x] Validate category grouping, percentages, EMA, navigation, config errors, and saved-file revalidation.
 
 ## Running the app
 
 1. Run `npm install` after cloning, then `npm run dev`.
-2. Edit `src/config/accounts.json`, adding exact account names to `investmentAccounts` or `defaultAccounts`. Both lists intentionally start empty. Include transfer destinations; do not list an account twice.
+2. Edit `src/config/accounts.json`, adding exact account names to `investmentAccounts` or `defaultAccounts`. Include transfer destinations; do not list an account twice. In `src/config/expense-categories.json`, list expense categories under their type names. Extend or replace the provided Needs example to match the export, without listing a category twice.
 3. Save the config and upload the Excel file in the app. For a production deployment, rebuild after changing the config.
 4. Use Date range at the top of the side panel to select All dates, Month, Year, or Custom range. Empty periods show zero totals; invalid or incomplete ranges show an error instead of totals.
    Use Prev/Next to move to the adjacent month, year, or equal-length custom window.
 5. Successful uploads are saved automatically in this browser. Reloading restores the workbook using the current account config and resets date selection to Year and the current calendar year. Use Clear saved data to remove it.
 6. In Month or Year mode, enable EMA and adjust Decay rate to view smoothed values. Annual EMA is 12 times the monthly EMA at the applicable reference month. The summary identifies the reference month used.
 7. The chart always shows full workbook history with monthly points. Year mode without EMA uses trailing 12-month sums; other non-EMA modes use monthly totals. Hover, tap, or focus the chart and use arrow keys for value (% of income).
+8. Click Expense in the overview table to open the category-type breakdown. Filters and EMA settings carry over; Back to overview returns without resetting them.
 
 ## Import boundaries
 
@@ -133,7 +159,7 @@ Example supplied:
 
 ## Validation completed
 
-- 71 unit/component tests cover existing behavior plus calendar-month aggregation, exact trailing 12-month windows, shared EMA chart values, future-month gaps, and preservation of existing EMA summary bounds.
-- 6 Chromium browser tests cover existing flows plus full-workbook chart extent, exact rolling/EMA tooltip values and percentages, zero-income tooltips, keyboard interaction, and responsive chart layout.
+- 79 unit/component tests cover the original workflows plus grouped category-list validation, duplicate/legacy mapping rejection, category-type grouping, all-account income denominators, and matching EMA seeds across expense types.
+- 8 Chromium browser tests cover the original flows plus expense-page navigation with shared filters, category tables/charts and percentages, direct-page reload, config remapping, and rejected unmapped categories without loss of saved data.
 - TypeScript build and lint passed; production build passed with a non-blocking bundle-size warning from the spreadsheet parser.
 - Browser checks use generated Excel fixtures; the user's full export has not been supplied.

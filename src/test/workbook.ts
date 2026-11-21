@@ -10,6 +10,10 @@ export const testAccounts = {
   investmentAccounts: ['Investments', 'Other Investments'],
 }
 
+export const testCategoryConfig = {
+  categoryTypes: { Everyday: ['General'], Needs: ['Groceries', 'Rent'], Wants: ['Dining'] },
+}
+
 export function transaction(account: string, type: string, amount: unknown, category = 'General', date: unknown = '21-11-2026 10:45:25') {
   return [date, account, category, '', '', amount, type, '', '', 999, 'USD', 12345]
 }
