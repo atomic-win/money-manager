@@ -13,6 +13,7 @@ const rows = [
   { name: 'Income', key: 'incomePaise', icon: ArrowDownLeft, color: 'bg-emerald-50 text-emerald-700' },
   { name: 'Investment', key: 'investmentPaise', icon: Landmark, color: 'bg-indigo-50 text-indigo-700' },
   { name: 'Expense', key: 'expensePaise', icon: ArrowUpRight, color: 'bg-rose-50 text-rose-700' },
+  { name: 'Surplus', key: 'surplusPaise', icon: Wallet, color: 'bg-amber-50 text-amber-700' },
 ] as const
 
 function App() {
@@ -91,7 +92,7 @@ function App() {
         <div>
           <p className="mb-1 text-xs font-semibold tracking-widest text-indigo-700 uppercase">Money Manager</p>
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Your money, at a glance.</h1>
-          <p className="mt-3 text-muted-foreground">One export. Three totals. A little more clarity.</p>
+          <p className="mt-3 text-muted-foreground">One export. Four totals. A little more clarity.</p>
         </div>
       </header>
 
@@ -197,7 +198,7 @@ function App() {
         </CardHeader>
         <CardContent className="px-0">
           <Table>
-            <TableCaption className="sr-only">Income, investment net movement, and expense totals in INR</TableCaption>
+            <TableCaption className="sr-only">Income, investment net movement, expense, and surplus totals in INR</TableCaption>
             <TableHeader>
               <TableRow className="bg-muted/50 hover:bg-muted/50">
                 <TableHead className="px-6">Type</TableHead>
@@ -225,7 +226,7 @@ function App() {
       </Card>
       <p className="mt-5 px-1 text-xs leading-relaxed text-muted-foreground">
         Income and expenses include all accounts and exclude transfers. Investment is net movement in investment accounts,
-        including transfers in and out, not a current balance or market value. These three rows should not be added together.
+        including transfers in and out, not a current balance or market value. Surplus is income minus expenses minus investment.
       </p>
     </main>
   )

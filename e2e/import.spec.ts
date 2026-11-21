@@ -9,7 +9,7 @@ test('imports XLSX, validates accounts, replaces with XLS, and fits a mobile scr
   }))
   await page.goto('/')
   const input = page.getByLabel('Choose an Excel file')
-  await expect(page.getByRole('table').getByRole('row')).toHaveCount(4)
+  await expect(page.getByRole('table').getByRole('row')).toHaveCount(5)
   await input.setInputFiles({
     name: 'money.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: Buffer.from(workbookFile([
@@ -23,6 +23,7 @@ test('imports XLSX, validates accounts, replaces with XLS, and fits a mobile scr
   await expect(page.getByRole('row', { name: /Income/ })).toContainText('10,000.00')
   await expect(page.getByRole('row', { name: /Investment/ })).toContainText('2,500.00')
   await expect(page.getByRole('row', { name: /Expense/ })).toContainText('2,000.00')
+  await expect(page.getByRole('row', { name: /Surplus/ })).toContainText('5,500.00')
   await page.screenshot({ path: 'test-results/summary-desktop.png', fullPage: true })
 
   await input.setInputFiles({
@@ -45,7 +46,7 @@ test('imports XLSX, validates accounts, replaces with XLS, and fits a mobile scr
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: 'test-results/summary-mobile.png', fullPage: true })
   await page.reload()
-  await expect(page.getByLabel('Not imported')).toHaveCount(3)
+  await expect(page.getByLabel('Not imported')).toHaveCount(4)
 })
 
 test('the empty account config produces actionable errors', async ({ page }) => {
@@ -60,7 +61,7 @@ test('the empty account config produces actionable errors', async ({ page }) => 
   })
   await expect(page.getByRole('alert')).toContainText('Unlisted account: "Amazon Pay"')
   await expect(page.getByRole('alert')).toContainText('src/config/accounts.json')
-  await expect(page.getByLabel('Not imported')).toHaveCount(3)
+  await expect(page.getByLabel('Not imported')).toHaveCount(4)
 })
 
 test('selects months, calendar years, and inclusive custom ranges on mobile', async ({ page }) => {
@@ -84,6 +85,7 @@ test('selects months, calendar years, and inclusive custom ranges on mobile', as
   await expect(page.getByRole('row', { name: /Income/ })).toContainText('200.00')
   await expect(page.getByRole('row', { name: /Investment/ })).toContainText('50.00')
   await expect(page.getByRole('row', { name: /Expense/ })).toContainText('20.00')
+  await expect(page.getByRole('row', { name: /Surplus/ })).toContainText('130.00')
   await selector.selectOption('year')
   await page.getByLabel('Year (January-December)').selectOption('2025')
   await expect(page.getByRole('row', { name: /Income/ })).toContainText('100.00')
@@ -91,6 +93,7 @@ test('selects months, calendar years, and inclusive custom ranges on mobile', as
   await selector.selectOption('custom')
   await page.getByLabel('Start date').fill('2026-01-31')
   await page.getByLabel('End date (inclusive)').fill('2026-01-31')
+  await expect(page.getByRole('row', { name: /Surplus/ })).toContainText(/-\D*70\.00/)
   await expect(page.getByRole('row', { name: /Investment/ })).toContainText('50.00')
   await expect(page.getByRole('row', { name: /Expense/ })).toContainText('20.00')
   await page.setViewportSize({ width: 375, height: 812 })
@@ -98,7 +101,7 @@ test('selects months, calendar years, and inclusive custom ranges on mobile', as
   await page.screenshot({ path: 'test-results/date-range-mobile.png', fullPage: true })
   await page.getByLabel('End date (inclusive)').fill('2026-01-30')
   await expect(page.getByRole('alert')).toContainText('Start date must be on or before end date.')
-  await expect(page.getByLabel('Select a valid date range')).toHaveCount(3)
+  await expect(page.getByLabel('Select a valid date range')).toHaveCount(4)
   await page.getByLabel('Start date').fill('2026-01-29')
   await expect(page.getByText('No transactions in this period.')).toBeVisible()
   await expect(page.getByRole('row', { name: /Investment/ })).toContainText('0.00')

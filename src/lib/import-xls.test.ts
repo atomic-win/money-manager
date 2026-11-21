@@ -16,7 +16,7 @@ describe('fixed-format XLS import', () => {
       transaction('Bank', 'Transfer-Out', 200, 'Wallet'),
     ]), testAccounts)
     expect(summary).toEqual({
-      incomePaise: 1010000, expensePaise: 205000, investmentPaise: 265000, transactionCount: 8,
+      incomePaise: 1010000, expensePaise: 205000, investmentPaise: 265000, surplusPaise: 540000, transactionCount: 8,
     })
   })
 
@@ -29,7 +29,7 @@ describe('fixed-format XLS import', () => {
       transaction('Investments', 'Expense', '1,234.50'),
     ]), testAccounts)
     expect(summary).toEqual({
-      incomePaise: 10000080, expensePaise: 123450, investmentPaise: -123450, transactionCount: 4,
+      incomePaise: 10000080, expensePaise: 123450, investmentPaise: -123450, surplusPaise: 10000080, transactionCount: 4,
     })
   })
 
@@ -111,7 +111,7 @@ describe('fixed-format XLS import', () => {
     ]), testAccounts)
     expect(transactions.map((row) => row.date)).toEqual(['2025-12-31', '2026-01-01', '2026-01-31', '2026-02-01'])
     expect(summarizeTransactions(transactions.filter((row) => row.date.startsWith('2026-01-')))).toEqual({
-      incomePaise: 0, expensePaise: 0, investmentPaise: 3000, transactionCount: 2,
+      incomePaise: 0, expensePaise: 0, investmentPaise: 3000, surplusPaise: -3000, transactionCount: 2,
     })
   })
 
@@ -151,5 +151,26 @@ describe('fixed-format XLS import', () => {
     ]), testAccounts)
     expect(transactions[0]?.date).toBe('2024-02-29')
     expect(() => summarizeTransactions(transactions.filter((row) => row.date === '2024-02-29'))).toThrow(ImportError)
+  })
+
+  it.each([
+    { expense: 60.10, deposit: 50.20, withdrawal: 0, expected: -1005 },
+    { expense: 60.10, deposit: 0, withdrawal: 50.20, expected: 9035 },
+    { expense: 50.05, deposit: 50.20, withdrawal: 0, expected: 0 },
+  ])('calculates surplus of $expected paise with signed investment movement', ({ expense, deposit, withdrawal, expected }) => {
+    const { summary } = importXls(workbookFile([
+      transaction('Bank', 'Income', 100.25),
+      transaction('Bank', 'Expense', expense),
+      transaction('Bank', 'Transfer-Out', deposit, 'Investments'),
+      transaction('Investments', 'Transfer-Out', withdrawal, 'Bank'),
+    ]), testAccounts)
+    expect(summary.surplusPaise).toBe(expected)
+  })
+
+  it('rejects surplus overflow even when the other totals are within range', () => {
+    expect(() => importXls(workbookFile([
+      transaction('Bank', 'Expense', 50000000000000),
+      transaction('Bank', 'Transfer-Out', 50000000000000, 'Investments'),
+    ]), testAccounts)).toThrow(ImportError)
   })
 })

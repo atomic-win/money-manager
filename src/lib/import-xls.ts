@@ -10,6 +10,7 @@ export interface ImportSummary {
   incomePaise: number
   investmentPaise: number
   expensePaise: number
+  surplusPaise: number
   transactionCount: number
 }
 
@@ -183,8 +184,9 @@ export function summarizeTransactions(transactions: DatedAmounts[]): ImportSumma
     expense += BigInt(transaction.expensePaise)
     investment += BigInt(transaction.investmentPaise)
   }
+  const surplus = income - expense - investment
   const limit = BigInt(Number.MAX_SAFE_INTEGER)
-  if ([income, expense, investment].some((amount) => amount > limit || amount < -limit)) {
+  if ([income, expense, investment, surplus].some((amount) => amount > limit || amount < -limit)) {
     throw new ImportError(['The calculated totals exceed the supported numeric range.'])
   }
 
@@ -192,6 +194,7 @@ export function summarizeTransactions(transactions: DatedAmounts[]): ImportSumma
     incomePaise: Number(income),
     investmentPaise: Number(investment),
     expensePaise: Number(expense),
+    surplusPaise: Number(surplus),
     transactionCount: transactions.length,
   }
 }

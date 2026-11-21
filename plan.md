@@ -2,18 +2,19 @@
 
 ## Status
 
-The three-row table and date filtering are implemented and validated.
+The four-row summary table, including Surplus, and date filtering are implemented and validated.
 
 ## Current scope
 
 - Build a React app using TanStack Router and shadcn UI.
-- Provide an Excel (.xlsx or .xls) upload input and one table with exactly three data rows:
+- Provide an Excel (.xlsx or .xls) upload input and one table with exactly four data rows:
 
 | Type | Total (INR) |
 | --- | --- |
 | Income | Total income across all accounts |
 | Investment | Net movement across configured investment accounts |
 | Expense | Total expenses across all accounts |
+| Surplus | Income minus Expense minus Investment |
 
 - Calculate totals for All dates (default), a selected Month, a calendar Year (January-December), or a Custom date range.
 - Custom date endpoints are inclusive; date filtering uses the spreadsheet's calendar dates without timezone conversion.
@@ -61,6 +62,7 @@ Example supplied:
 - Transfers between two investment accounts cancel out in the combined investment total.
 - Investment means net movement in the uploaded file, not an opening balance or market valuation.
 - The investment row is not a mutually exclusive category; investment-account income and expenses also contribute to their respective rows.
+- Surplus = Income - Expense - Investment for the selected period. Preserve negative values; negative investment movement increases surplus.
 
 ## Implementation checklist
 
@@ -75,6 +77,7 @@ Example supplied:
 - [x] Parse and validate transaction dates, retaining dated amounts for filtering.
 - [x] Add All dates, Month, Year, and Custom range controls to the three-row summary.
 - [x] Validate date boundaries, empty periods, invalid ranges, and existing import behavior.
+- [x] Add and validate the Surplus row using the existing date filters and integer-paise calculations.
 
 ## Running the app
 
@@ -94,7 +97,7 @@ Example supplied:
 
 ## Validation completed
 
-- 32 unit/component tests cover calculations, transfers, fixed columns, invalid data, account errors, replacement uploads, Excel date systems, leap days, monthly/annual/custom totals, inclusive boundaries, and invalid or empty periods.
-- 3 Chromium browser tests cover real XLSX/XLS uploads, account errors, all three totals, date selection, replacement behavior, refresh, and mobile layout.
+- 36 unit/component tests cover calculations, transfers, fixed columns, invalid data, account errors, replacement uploads, Excel date systems, leap days, monthly/annual/custom totals, inclusive boundaries, invalid or empty periods, and signed surplus calculations and overflow.
+- 3 Chromium browser tests cover real XLSX/XLS uploads, account errors, all four totals, date selection, replacement behavior, refresh, and mobile layout.
 - TypeScript build and lint passed; production build passed with a non-blocking bundle-size warning from the spreadsheet parser.
 - Browser checks use generated Excel fixtures; the user's full export has not been supplied.
