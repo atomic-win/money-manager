@@ -153,7 +153,7 @@ function App() {
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10 sm:px-8 sm:py-20">
+    <main className="mx-auto max-w-7xl px-4 py-10 sm:px-8 sm:py-20">
       <header className="mb-9 flex items-start gap-4">
         <div className="rounded-2xl bg-indigo-600 p-3 text-white shadow-sm">
           <Wallet className="size-6" aria-hidden="true" />
@@ -165,169 +165,184 @@ function App() {
         </div>
       </header>
 
-      <Card className="mb-6 shadow-none">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <FileSpreadsheet className="size-5 text-indigo-600" aria-hidden="true" /> Import your transactions
-          </CardTitle>
-          <CardDescription>Your file is processed in this browser. Nothing is uploaded to a server.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="rounded-xl border border-dashed bg-muted/40 p-5">
-            <label htmlFor="xls-file" className="mb-3 block text-sm font-medium">Choose an Excel file</label>
-            <Input id="xls-file" type="file" accept=".xlsx,.xls" disabled={loading} onChange={upload}
-              aria-describedby="upload-help" className="h-auto min-h-11 bg-white file:mr-3 file:cursor-pointer" />
-            <p id="upload-help" className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              Each successful upload replaces the saved data. Your file stays in this browser and is restored after refresh.
-              The date range starts at the current calendar year on upload or reload.
-            </p>
-          </div>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            Before importing, add your account names to <code className="break-all rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">src/config/accounts.json</code> under{' '}
-            <code className="text-xs">investmentAccounts</code> or <code className="text-xs">defaultAccounts</code>.
-            Include transfer destinations too. Save the config, then upload your Excel file.
-          </p>
-          <p role="status" className="break-words text-sm text-muted-foreground">
-            {loading ? 'Reading your spreadsheet...' : imported
-              ? `${imported.filename} - ${imported.data.summary.transactionCount} transactions imported.`
-              : 'No file imported yet.'}
-          </p>
-          <button type="button" onClick={clearSavedData} disabled={loading || (!imported && !storageError)}
-            className="rounded-md border px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
-            Clear saved data
-          </button>
-        </CardContent>
-      </Card>
-
-      {storageError && (
-        <Alert variant="destructive" className="mb-6 border-red-200 bg-red-50">
-          <CircleAlert aria-hidden="true" />
-          <AlertTitle>Browser storage error</AlertTitle>
-          <AlertDescription>{storageError}</AlertDescription>
-        </Alert>
-      )}
-
-      {issues.length > 0 && (
-        <Alert variant="destructive" className="mb-6 border-red-200 bg-red-50">
-          <CircleAlert aria-hidden="true" />
-          <AlertTitle>Import failed</AlertTitle>
-          <AlertDescription>
-            <ul className="max-h-60 list-disc space-y-1 overflow-y-auto pl-4 break-words">
-              {issues.map((issue, index) => <li key={`${index}-${issue}`}>{issue}</li>)}
-            </ul>
-            {imported && <p>The table still shows your previous successful upload.</p>}
-          </AlertDescription>
-        </Alert>
-      )}
-
-      <Card className="gap-0 overflow-hidden shadow-none" aria-busy={loading}>
-        <CardHeader className="pb-5">
-          <CardTitle className="text-lg">Summary</CardTitle>
-          <CardDescription>Totals for the selected period, in Indian rupees.</CardDescription>
-          <fieldset disabled={!imported || loading} className="mt-4 grid min-w-0 gap-4 sm:grid-cols-2">
-            <legend className="sr-only">Summary period</legend>
-            <div className="min-w-0 space-y-2">
-              <label htmlFor="date-range" className="text-sm font-medium">Date range</label>
-              <select id="date-range" value={mode} onChange={(event) => setMode(event.currentTarget.value)}
-                className="h-10 w-full rounded-md border bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
-                <option value="all">All dates</option>
-                <option value="month">Month</option>
-                <option value="year">Year</option>
-                <option value="custom">Custom range</option>
-              </select>
-            </div>
-            {mode === 'month' && (
-              <div className="min-w-0 space-y-2">
-                <label htmlFor="month" className="text-sm font-medium">Month</label>
-                <Input id="month" type="month" min="0001-01" max="9999-12" value={month}
-                  onChange={(event) => setMonth(event.currentTarget.value)}
-                  aria-invalid={Boolean(period.error)} aria-describedby={period.error ? 'period-error' : undefined} />
-              </div>
-            )}
-            {mode === 'year' && (
-              <div className="min-w-0 space-y-2">
-                <label htmlFor="year" className="text-sm font-medium">Year (January-December)</label>
-                <select id="year" value={year} onChange={(event) => setYear(event.currentTarget.value)}
-                  className="h-10 w-full rounded-md border bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
-                  {years.map((value) => <option key={value} value={value}>{value}</option>)}
-                </select>
-              </div>
-            )}
-            {mode === 'custom' && (
-              <div className="grid min-w-0 gap-4 sm:col-span-2 sm:grid-cols-2">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <aside aria-label="Date filters and file upload" className="min-w-0 space-y-6 lg:col-start-2 lg:row-start-1">
+          <Card className="shadow-none">
+            <CardHeader>
+              <CardTitle className="text-lg">Date filters</CardTitle>
+              <CardDescription>Select the period for your summary.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <fieldset disabled={!imported || loading} className="grid min-w-0 gap-4">
+                <legend className="sr-only">Summary period</legend>
                 <div className="min-w-0 space-y-2">
-                  <label htmlFor="start-date" className="text-sm font-medium">Start date</label>
-                  <Input id="start-date" type="date" min="0001-01-01" max="9999-12-31" value={start}
-                    onChange={(event) => setStart(event.currentTarget.value)}
-                    aria-invalid={Boolean(period.error)} aria-describedby={period.error ? 'period-error' : undefined} />
+                  <label htmlFor="date-range" className="text-sm font-medium">Date range</label>
+                  <select id="date-range" value={mode} onChange={(event) => setMode(event.currentTarget.value)}
+                    className="h-10 w-full rounded-md border bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+                    <option value="all">All dates</option>
+                    <option value="month">Month</option>
+                    <option value="year">Year</option>
+                    <option value="custom">Custom range</option>
+                  </select>
                 </div>
-                <div className="min-w-0 space-y-2">
-                  <label htmlFor="end-date" className="text-sm font-medium">End date (inclusive)</label>
-                  <Input id="end-date" type="date" min="0001-01-01" max="9999-12-31" value={end}
-                    onChange={(event) => setEnd(event.currentTarget.value)}
-                    aria-invalid={Boolean(period.error)} aria-describedby={period.error ? 'period-error' : undefined} />
+                {mode === 'month' && (
+                  <div className="min-w-0 space-y-2">
+                    <label htmlFor="month" className="text-sm font-medium">Month</label>
+                    <Input id="month" type="month" min="0001-01" max="9999-12" value={month}
+                      onChange={(event) => setMonth(event.currentTarget.value)}
+                      aria-invalid={Boolean(period.error)} aria-describedby={period.error ? 'period-error' : undefined} />
+                  </div>
+                )}
+                {mode === 'year' && (
+                  <div className="min-w-0 space-y-2">
+                    <label htmlFor="year" className="text-sm font-medium">Year (January-December)</label>
+                    <select id="year" value={year} onChange={(event) => setYear(event.currentTarget.value)}
+                      className="h-10 w-full rounded-md border bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+                      {years.map((value) => <option key={value} value={value}>{value}</option>)}
+                    </select>
+                  </div>
+                )}
+                {mode === 'custom' && (
+                  <div className="grid min-w-0 gap-4">
+                    <div className="min-w-0 space-y-2">
+                      <label htmlFor="start-date" className="text-sm font-medium">Start date</label>
+                      <Input id="start-date" type="date" min="0001-01-01" max="9999-12-31" value={start}
+                        onChange={(event) => setStart(event.currentTarget.value)}
+                        aria-invalid={Boolean(period.error)} aria-describedby={period.error ? 'period-error' : undefined} />
+                    </div>
+                    <div className="min-w-0 space-y-2">
+                      <label htmlFor="end-date" className="text-sm font-medium">End date (inclusive)</label>
+                      <Input id="end-date" type="date" min="0001-01-01" max="9999-12-31" value={end}
+                        onChange={(event) => setEnd(event.currentTarget.value)}
+                        aria-invalid={Boolean(period.error)} aria-describedby={period.error ? 'period-error' : undefined} />
+                    </div>
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <button type="button" aria-label="Previous date window" disabled={!previousWindow}
+                    onClick={() => previousWindow && selectWindow(previousWindow)}
+                    className="inline-flex items-center gap-1 rounded-md border px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+                    <ChevronLeft className="size-4" aria-hidden="true" /> Prev
+                  </button>
+                  <button type="button" aria-label="Next date window" disabled={!nextWindow}
+                    onClick={() => nextWindow && selectWindow(nextWindow)}
+                    className="inline-flex items-center gap-1 rounded-md border px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+                    Next <ChevronRight className="size-4" aria-hidden="true" />
+                  </button>
                 </div>
+              </fieldset>
+              {period.error && <p id="period-error" role="alert" className="mt-3 text-sm text-destructive">{period.error}</p>}
+            </CardContent>
+          </Card>
+
+          <Card className="shadow-none">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <FileSpreadsheet className="size-5 shrink-0 text-indigo-600" aria-hidden="true" /> Import your transactions
+              </CardTitle>
+              <CardDescription>Your file is processed in this browser. Nothing is uploaded to a server.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="rounded-xl border border-dashed bg-muted/40 p-5">
+                <label htmlFor="xls-file" className="mb-3 block text-sm font-medium">Choose an Excel file</label>
+                <Input id="xls-file" type="file" accept=".xlsx,.xls" disabled={loading} onChange={upload}
+                  aria-describedby="upload-help" className="h-auto min-h-11 bg-white file:mr-3 file:cursor-pointer" />
+                <p id="upload-help" className="mt-3 text-xs leading-relaxed text-muted-foreground">
+                  Each successful upload replaces the saved data. Your file stays in this browser and is restored after refresh.
+                  The date range starts at the current calendar year on upload or reload.
+                </p>
               </div>
-            )}
-            <div className="flex gap-2 sm:col-span-2">
-              <button type="button" aria-label="Previous date window" disabled={!previousWindow}
-                onClick={() => previousWindow && selectWindow(previousWindow)}
-                className="inline-flex items-center gap-1 rounded-md border px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
-                <ChevronLeft className="size-4" aria-hidden="true" /> Prev
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Before importing, add your account names to <code className="break-all rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">src/config/accounts.json</code> under{' '}
+                <code className="text-xs">investmentAccounts</code> or <code className="text-xs">defaultAccounts</code>.
+                Include transfer destinations too. Save the config, then upload your Excel file.
+              </p>
+              <p role="status" className="break-words text-sm text-muted-foreground">
+                {loading ? 'Reading your spreadsheet...' : imported
+                  ? `${imported.filename} - ${imported.data.summary.transactionCount} transactions imported.`
+                  : 'No file imported yet.'}
+              </p>
+              <button type="button" onClick={clearSavedData} disabled={loading || (!imported && !storageError)}
+                className="rounded-md border px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+                Clear saved data
               </button>
-              <button type="button" aria-label="Next date window" disabled={!nextWindow}
-                onClick={() => nextWindow && selectWindow(nextWindow)}
-                className="inline-flex items-center gap-1 rounded-md border px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
-                Next <ChevronRight className="size-4" aria-hidden="true" />
-              </button>
-            </div>
-          </fieldset>
-          {period.error && <p id="period-error" role="alert" className="mt-3 text-sm text-destructive">{period.error}</p>}
-          {period.summary && (
-            <p aria-live="polite" className="mt-3 text-sm text-muted-foreground">
-              {period.summary.transactionCount === 0 ? 'No transactions in this period.'
-                : `${period.summary.transactionCount} transactions in ${mode === 'all' ? 'all dates' : 'the selected period'}.`}
-            </p>
+            </CardContent>
+          </Card>
+
+          {storageError && (
+            <Alert variant="destructive" className="border-red-200 bg-red-50">
+              <CircleAlert aria-hidden="true" />
+              <AlertTitle>Browser storage error</AlertTitle>
+              <AlertDescription>{storageError}</AlertDescription>
+            </Alert>
           )}
-        </CardHeader>
-        <CardContent className="px-0">
-          <Table className="text-xs sm:text-sm">
-            <TableCaption className="sr-only">Income, investment net movement, expense, and surplus totals in INR and as a percentage of income</TableCaption>
-            <TableHeader>
-              <TableRow className="bg-muted/50 hover:bg-muted/50">
-                <TableHead className="px-3 sm:px-6">Type</TableHead>
-                <TableHead className="px-3 text-right sm:px-6">Total (INR)</TableHead>
-                <TableHead className="px-3 text-right sm:px-6">% of income</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map(({ name, key, icon: Icon, color }) => (
-                <TableRow key={key}>
-                  <TableHead scope="row" className="h-auto px-3 py-5 font-medium text-foreground sm:px-6">
-                    <span className="flex items-center gap-2 sm:gap-3">
-                      <span className={`rounded-lg p-2 ${color}`}><Icon className="size-4" aria-hidden="true" /></span>
-                      {name}
-                    </span>
-                  </TableHead>
-                  <TableCell className="px-3 py-5 text-right text-base font-semibold tabular-nums sm:px-6 sm:text-xl">
-                    {period.summary ? currency.format(period.summary[key] / 100)
-                      : <span aria-label={imported ? 'Select a valid date range' : 'Not imported'}>--</span>}
-                  </TableCell>
-                  <TableCell className="px-3 py-5 text-right tabular-nums sm:px-6">
-                    {!period.summary ? '--' : period.summary.incomePaise === 0 ? 'N/A'
-                      : percentage.format(period.summary[key] / period.summary.incomePaise)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-      <p className="mt-5 px-1 text-xs leading-relaxed text-muted-foreground">
-        Income and expenses include all accounts and exclude transfers. Investment is net movement in investment accounts,
-        including transfers in and out, not a current balance or market value. Surplus is income minus expenses minus investment.
-        {' '}Percentages use income for the selected period; N/A means that income is zero.
-      </p>
+
+          {issues.length > 0 && (
+            <Alert variant="destructive" className="border-red-200 bg-red-50">
+              <CircleAlert aria-hidden="true" />
+              <AlertTitle>Import failed</AlertTitle>
+              <AlertDescription>
+                <ul className="max-h-60 list-disc space-y-1 overflow-y-auto pl-4 break-words">
+                  {issues.map((issue, index) => <li key={`${index}-${issue}`}>{issue}</li>)}
+                </ul>
+                {imported && <p>The table still shows your previous successful upload.</p>}
+              </AlertDescription>
+            </Alert>
+          )}
+        </aside>
+
+        <section aria-labelledby="summary-title" className="min-w-0 lg:col-start-1 lg:row-start-1">
+          <Card className="gap-0 overflow-hidden shadow-none" aria-busy={loading}>
+            <CardHeader className="pb-5">
+              <CardTitle id="summary-title" className="text-lg">Summary</CardTitle>
+              <CardDescription>Totals for the selected period, in Indian rupees.</CardDescription>
+              {period.summary && (
+                <p aria-live="polite" className="mt-3 text-sm text-muted-foreground">
+                  {period.summary.transactionCount === 0 ? 'No transactions in this period.'
+                    : `${period.summary.transactionCount} transactions in ${mode === 'all' ? 'all dates' : 'the selected period'}.`}
+                </p>
+              )}
+            </CardHeader>
+            <CardContent className="px-0">
+              <Table className="text-xs sm:text-sm">
+                <TableCaption className="sr-only">Income, investment net movement, expense, and surplus totals in INR and as a percentage of income</TableCaption>
+                <TableHeader>
+                  <TableRow className="bg-muted/50 hover:bg-muted/50">
+                    <TableHead className="px-3 sm:px-6">Type</TableHead>
+                    <TableHead className="px-3 text-right sm:px-6">Total (INR)</TableHead>
+                    <TableHead className="px-3 text-right sm:px-6">% of income</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map(({ name, key, icon: Icon, color }) => (
+                    <TableRow key={key}>
+                      <TableHead scope="row" className="h-auto px-3 py-5 font-medium text-foreground sm:px-6">
+                        <span className="flex items-center gap-2 sm:gap-3">
+                          <span className={`rounded-lg p-2 ${color}`}><Icon className="size-4" aria-hidden="true" /></span>
+                          {name}
+                        </span>
+                      </TableHead>
+                      <TableCell className="px-3 py-5 text-right text-base font-semibold tabular-nums sm:px-6 sm:text-xl">
+                        {period.summary ? currency.format(period.summary[key] / 100)
+                          : <span aria-label={imported ? 'Select a valid date range' : 'Not imported'}>--</span>}
+                      </TableCell>
+                      <TableCell className="px-3 py-5 text-right tabular-nums sm:px-6">
+                        {!period.summary ? '--' : period.summary.incomePaise === 0 ? 'N/A'
+                          : percentage.format(period.summary[key] / period.summary.incomePaise)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+          <p className="mt-5 px-1 text-xs leading-relaxed text-muted-foreground">
+            Income and expenses include all accounts and exclude transfers. Investment is net movement in investment accounts,
+            including transfers in and out, not a current balance or market value. Surplus is income minus expenses minus investment.
+            {' '}Percentages use income for the selected period; N/A means that income is zero.
+          </p>
+        </section>
+      </div>
     </main>
   )
 }

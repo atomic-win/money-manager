@@ -30,6 +30,14 @@ test('imports XLSX, validates accounts, replaces with XLS, and fits a mobile scr
   await expect(page.getByRole('row', { name: /Surplus/ })).toContainText('5,500.00')
   await expect(page.getByRole('columnheader', { name: '% of income' })).toBeVisible()
   await expect(page.getByRole('row', { name: /Surplus/ }).getByRole('cell', { name: '55.00%' })).toBeVisible()
+  const panel = page.getByRole('complementary', { name: 'Date filters and file upload' })
+  const summary = page.getByRole('region', { name: 'Summary' })
+  await expect(panel.getByLabel('Date range')).toBeVisible()
+  await expect(panel.getByLabel('Choose an Excel file')).toBeVisible()
+  expect(await panel.evaluate((element) => element.getBoundingClientRect().left))
+    .toBeGreaterThan(await summary.evaluate((element) => element.getBoundingClientRect().right))
+  expect(await panel.getByLabel('Choose an Excel file').evaluate((element) => element.getBoundingClientRect().top))
+    .toBeGreaterThan(await panel.getByRole('group', { name: 'Summary period' }).evaluate((element) => element.getBoundingClientRect().bottom))
   await page.screenshot({ path: 'test-results/summary-desktop.png', fullPage: true })
 
   await input.setInputFiles({
@@ -51,6 +59,8 @@ test('imports XLSX, validates accounts, replaces with XLS, and fits a mobile scr
   await expect(page.getByRole('row', { name: /Income/ })).toContainText('50.00')
   await expect(page.getByRole('row', { name: /Investment/ })).toContainText('0.00')
   await page.setViewportSize({ width: 375, height: 812 })
+  expect(await summary.evaluate((element) => element.getBoundingClientRect().top))
+    .toBeGreaterThan(await panel.evaluate((element) => element.getBoundingClientRect().bottom))
   await expect(page.getByRole('table')).toBeVisible()
   expect(await page.getByRole('table').locator('..').evaluate((container) => container.scrollWidth <= container.clientWidth)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
