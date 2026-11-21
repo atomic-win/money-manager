@@ -1,11 +1,12 @@
-import { useState, type ChangeEvent } from 'react'
+import { useMemo, useState, type ChangeEvent } from 'react'
 import { ArrowDownLeft, ArrowUpRight, CircleAlert, FileSpreadsheet, Landmark, Wallet } from 'lucide-react'
 import accounts from '@/config/accounts.json'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { ImportError, importXls, type ImportSummary } from '@/lib/import-xls'
+import { ImportError, importXls, summarizeTransactions, type ImportResult } from '@/lib/import-xls'
+import { isCalendarDate } from '@/lib/dates'
 
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 const rows = [
@@ -15,9 +16,41 @@ const rows = [
 ] as const
 
 function App() {
-  const [imported, setImported] = useState<{ summary: ImportSummary; filename: string } | null>(null)
+  const [imported, setImported] = useState<{ data: ImportResult; filename: string } | null>(null)
   const [issues, setIssues] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
+  const [mode, setMode] = useState('all')
+  const [month, setMonth] = useState('')
+  const [year, setYear] = useState('')
+  const [start, setStart] = useState('')
+  const [end, setEnd] = useState('')
+
+  const years = useMemo(() => [...new Set(imported?.data.transactions.map((row) => row.date.slice(0, 4)))].sort().reverse(), [imported])
+  const period = useMemo(() => {
+    if (!imported) return { summary: null, error: null }
+    let transactions = imported.data.transactions
+    if (mode === 'all') return { summary: imported.data.summary, error: null }
+    if (mode === 'month') {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !isCalendarDate(`${month}-01`)) {
+        return { summary: null, error: 'Choose a valid month.' }
+      }
+      transactions = transactions.filter((row) => row.date.startsWith(`${month}-`))
+    } else if (mode === 'year') {
+      transactions = transactions.filter((row) => row.date.startsWith(`${year}-`))
+    } else if (mode === 'custom') {
+      if (!isCalendarDate(start) || !isCalendarDate(end)) {
+        return { summary: null, error: 'Choose both a valid start date and end date.' }
+      }
+      if (start > end) return { summary: null, error: 'Start date must be on or before end date.' }
+      transactions = transactions.filter((row) => row.date >= start && row.date <= end)
+    }
+    try {
+      return { summary: summarizeTransactions(transactions), error: null }
+    } catch (error) {
+      if (!(error instanceof ImportError)) throw error
+      return { summary: null, error: error.issues.join(' ') }
+    }
+  }, [imported, mode, month, year, start, end])
 
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0]
@@ -31,8 +64,15 @@ function App() {
     setLoading(true)
     try {
       const data = await file.arrayBuffer()
-      const summary = importXls(data, accounts)
-      setImported({ summary, filename: file.name })
+      const result = importXls(data, accounts)
+      const firstDate = result.transactions.reduce((first, row) => row.date < first.date ? row : first).date
+      const lastDate = result.transactions.reduce((last, row) => row.date > last.date ? row : last).date
+      setImported({ data: result, filename: file.name })
+      setMode('all')
+      setMonth(lastDate.slice(0, 7))
+      setYear(lastDate.slice(0, 4))
+      setStart(firstDate)
+      setEnd(lastDate)
     } catch (error) {
       setIssues(error instanceof ImportError ? error.issues : [
         `Unable to import the file: ${error instanceof Error ? error.message : 'Unknown error'}`,
@@ -68,7 +108,7 @@ function App() {
             <Input id="xls-file" type="file" accept=".xlsx,.xls" disabled={loading} onChange={upload}
               aria-describedby="upload-help" className="h-auto min-h-11 bg-white file:mr-3 file:cursor-pointer" />
             <p id="upload-help" className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              Each upload replaces the totals. All dates in the file are included. Refreshing clears the imported data.
+              Each upload replaces the data and resets the date range to All dates. Refreshing clears the imported data.
             </p>
           </div>
           <p className="text-sm leading-relaxed text-muted-foreground">
@@ -78,7 +118,7 @@ function App() {
           </p>
           <p role="status" className="break-words text-sm text-muted-foreground">
             {loading ? 'Reading your spreadsheet...' : imported
-              ? `${imported.filename} - ${imported.summary.transactionCount} transactions imported.`
+              ? `${imported.filename} - ${imported.data.summary.transactionCount} transactions imported.`
               : 'No file imported yet.'}
           </p>
         </CardContent>
@@ -100,7 +140,60 @@ function App() {
       <Card className="gap-0 overflow-hidden shadow-none" aria-busy={loading}>
         <CardHeader className="pb-5">
           <CardTitle className="text-lg">Summary</CardTitle>
-          <CardDescription>Totals from your export, in Indian rupees.</CardDescription>
+          <CardDescription>Totals for the selected period, in Indian rupees.</CardDescription>
+          <fieldset disabled={!imported || loading} className="mt-4 grid min-w-0 gap-4 sm:grid-cols-2">
+            <legend className="sr-only">Summary period</legend>
+            <div className="min-w-0 space-y-2">
+              <label htmlFor="date-range" className="text-sm font-medium">Date range</label>
+              <select id="date-range" value={mode} onChange={(event) => setMode(event.currentTarget.value)}
+                className="h-10 w-full rounded-md border bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+                <option value="all">All dates</option>
+                <option value="month">Month</option>
+                <option value="year">Year</option>
+                <option value="custom">Custom range</option>
+              </select>
+            </div>
+            {mode === 'month' && (
+              <div className="min-w-0 space-y-2">
+                <label htmlFor="month" className="text-sm font-medium">Month</label>
+                <Input id="month" type="month" min="0001-01" max="9999-12" value={month}
+                  onChange={(event) => setMonth(event.currentTarget.value)}
+                  aria-invalid={Boolean(period.error)} aria-describedby={period.error ? 'period-error' : undefined} />
+              </div>
+            )}
+            {mode === 'year' && (
+              <div className="min-w-0 space-y-2">
+                <label htmlFor="year" className="text-sm font-medium">Year (January-December)</label>
+                <select id="year" value={year} onChange={(event) => setYear(event.currentTarget.value)}
+                  className="h-10 w-full rounded-md border bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+                  {years.map((value) => <option key={value} value={value}>{value}</option>)}
+                </select>
+              </div>
+            )}
+            {mode === 'custom' && (
+              <div className="grid min-w-0 gap-4 sm:col-span-2 sm:grid-cols-2">
+                <div className="min-w-0 space-y-2">
+                  <label htmlFor="start-date" className="text-sm font-medium">Start date</label>
+                  <Input id="start-date" type="date" min="0001-01-01" max="9999-12-31" value={start}
+                    onChange={(event) => setStart(event.currentTarget.value)}
+                    aria-invalid={Boolean(period.error)} aria-describedby={period.error ? 'period-error' : undefined} />
+                </div>
+                <div className="min-w-0 space-y-2">
+                  <label htmlFor="end-date" className="text-sm font-medium">End date (inclusive)</label>
+                  <Input id="end-date" type="date" min="0001-01-01" max="9999-12-31" value={end}
+                    onChange={(event) => setEnd(event.currentTarget.value)}
+                    aria-invalid={Boolean(period.error)} aria-describedby={period.error ? 'period-error' : undefined} />
+                </div>
+              </div>
+            )}
+          </fieldset>
+          {period.error && <p id="period-error" role="alert" className="mt-3 text-sm text-destructive">{period.error}</p>}
+          {period.summary && (
+            <p aria-live="polite" className="mt-3 text-sm text-muted-foreground">
+              {period.summary.transactionCount === 0 ? 'No transactions in this period.'
+                : `${period.summary.transactionCount} transactions in ${mode === 'all' ? 'all dates' : 'the selected period'}.`}
+            </p>
+          )}
         </CardHeader>
         <CardContent className="px-0">
           <Table>
@@ -121,7 +214,8 @@ function App() {
                     </span>
                   </TableHead>
                   <TableCell className="px-6 py-5 text-right text-lg font-semibold tabular-nums sm:text-xl">
-                    {imported ? currency.format(imported.summary[key] / 100) : <span aria-label="Not imported">--</span>}
+                    {period.summary ? currency.format(period.summary[key] / 100)
+                      : <span aria-label={imported ? 'Select a valid date range' : 'Not imported'}>--</span>}
                   </TableCell>
                 </TableRow>
               ))}

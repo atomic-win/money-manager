@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { utils, write } from 'xlsx'
-import { ImportError, importXls } from './import-xls'
+import { ImportError, importXls, summarizeTransactions } from './import-xls'
 import { exportHeaders, testAccounts, transaction, workbookFile } from '@/test/workbook'
 
 describe('fixed-format XLS import', () => {
   it('calculates all-account income/expenses and signed investment movement without counting transfers as income', () => {
-    const summary = importXls(workbookFile([
+    const { summary } = importXls(workbookFile([
       transaction('Bank', 'Income', 10000),
       transaction('Bank', 'Expense', 2000),
       transaction('Bank', 'Transfer-Out', 3000, 'Investments'),
@@ -21,7 +21,7 @@ describe('fixed-format XLS import', () => {
   })
 
   it('uses INR rather than Amount or the duplicate Account column and sums decimals exactly', () => {
-    const summary = importXls(workbookFile([
+    const { summary } = importXls(workbookFile([
       transaction('Bank', 'Income', 0.1),
       transaction('Bank', 'Income', '0.20'),
       [],
@@ -100,5 +100,56 @@ describe('fixed-format XLS import', () => {
     expect(() => importXls(workbookFile([
       transaction('Bank', 'Income', large), transaction('Bank', 'Income', large),
     ]), testAccounts)).toThrow(ImportError)
+  })
+
+  it('retains calendar dates and signed amounts for later period summaries', () => {
+    const { transactions } = importXls(workbookFile([
+      transaction('Bank', 'Income', 100, 'General', '31-12-2025 23:59:59'),
+      transaction('Bank', 'Transfer-Out', 50, 'Investments', '01-01-2026 00:00:00'),
+      transaction('Investments', 'Transfer-Out', 20, 'Bank', '31-01-2026 23:59:59'),
+      transaction('Investments', 'Expense', 10, 'General', '01-02-2026'),
+    ]), testAccounts)
+    expect(transactions.map((row) => row.date)).toEqual(['2025-12-31', '2026-01-01', '2026-01-31', '2026-02-01'])
+    expect(summarizeTransactions(transactions.filter((row) => row.date.startsWith('2026-01-')))).toEqual({
+      incomePaise: 0, expensePaise: 0, investmentPaise: 3000, transactionCount: 2,
+    })
+  })
+
+  it.each([
+    { date1904: false, serial: 45351.75, expected: '2024-02-29' },
+    { date1904: true, serial: 0.75, expected: '1904-01-01' },
+  ])('respects Excel date epochs ($date1904) without timezone shifts', ({ date1904, serial, expected }) => {
+    const workbook = utils.book_new()
+    workbook.Workbook = { WBProps: { date1904 } }
+    const sheet = utils.aoa_to_sheet([exportHeaders, transaction('Bank', 'Income', 10, 'General', serial)])
+    sheet.A2.z = 'dd-mm-yyyy hh:mm:ss'
+    utils.book_append_sheet(workbook, sheet, 'Transactions')
+    const data: ArrayBuffer = write(workbook, { type: 'array', bookType: 'xlsx' })
+    expect(importXls(data, testAccounts).transactions[0]?.date).toBe(expected)
+  })
+
+  it.each([null, '31-04-2026', '29-02-2025', '21-13-2026', '21-11-2026 24:00:00', 'not a date', 60])(
+    'rejects an invalid transaction date %s with a row-specific error', (date) => {
+      try {
+        importXls(workbookFile([transaction('Bank', 'Income', 1, 'General', date)]), testAccounts)
+        expect.fail('Expected an invalid date error')
+      } catch (error) {
+        if (!(error instanceof ImportError)) throw error
+        expect(error.issues).toEqual([
+          'Row 2: Date must be a valid DD-MM-YYYY date, optionally with HH:mm:ss, or an Excel date cell.',
+        ])
+      }
+    },
+  )
+
+  it('accepts leap-day text dates and rejects overflow confined to a filtered period', () => {
+    const { transactions } = importXls(workbookFile([
+      transaction('Bank', 'Transfer-Out', 50000000000000, 'Investments', '29-02-2024'),
+      transaction('Bank', 'Transfer-Out', 50000000000000, 'Investments', '29-02-2024'),
+      transaction('Investments', 'Transfer-Out', 50000000000000, 'Bank', '01-03-2024'),
+      transaction('Investments', 'Transfer-Out', 50000000000000, 'Bank', '01-03-2024'),
+    ]), testAccounts)
+    expect(transactions[0]?.date).toBe('2024-02-29')
+    expect(() => summarizeTransactions(transactions.filter((row) => row.date === '2024-02-29'))).toThrow(ImportError)
   })
 })

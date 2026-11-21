@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented and validated. The agreed plan was committed as `1ab605a` before implementation.
+The three-row table and date filtering are implemented and validated.
 
 ## Current scope
 
@@ -15,9 +15,11 @@ Implemented and validated. The agreed plan was committed as `1ab605a` before imp
 | Investment | Net movement across configured investment accounts |
 | Expense | Total expenses across all accounts |
 
-- Calculate totals over the entire uploaded file.
+- Calculate totals for All dates (default), a selected Month, a calendar Year (January-December), or a Custom date range.
+- Custom date endpoints are inclusive; date filtering uses the spreadsheet's calendar dates without timezone conversion.
+- Month/year controls start with the latest date in the uploaded file; successful replacement uploads reset to All dates.
 - A successful replacement upload recalculates the table; no merging.
-- Keep only the import, account configuration, validation, and calculations needed for this table. All other previously discussed features are outside the current scope; TanStack Charts is deferred because this version has no charts.
+- Keep the import, account configuration, validation, date selection, and calculations needed for this table. Other previously discussed features are outside the current scope; TanStack Charts is deferred because this version has no charts.
 
 ## Account configuration
 
@@ -70,24 +72,29 @@ Example supplied:
 - [x] Add the upload input, error display, and three-row table.
 - [x] Verify calculations, transfer handling, and import errors with focused tests.
 - [x] Run type checking, linting, and the production build.
+- [x] Parse and validate transaction dates, retaining dated amounts for filtering.
+- [x] Add All dates, Month, Year, and Custom range controls to the three-row summary.
+- [x] Validate date boundaries, empty periods, invalid ranges, and existing import behavior.
 
 ## Running the app
 
 1. Run `npm install` after cloning, then `npm run dev`.
 2. Edit `src/config/accounts.json`, adding exact account names to `investmentAccounts` or `defaultAccounts`. Both lists intentionally start empty. Include transfer destinations; do not list an account twice.
 3. Save the config and upload the Excel file in the app. For a production deployment, rebuild after changing the config.
+4. Use Date range above the table to select All dates, Month, Year, or Custom range. Empty periods show zero totals; invalid or incomplete ranges show an error instead of totals.
 
 ## Import boundaries
 
 - Accept `.xlsx` and `.xls` files containing exactly one nonempty sheet with the supplied header layout.
 - Support `Income`, `Expense`, and `Transfer-Out`; other transaction types produce explicit errors.
 - Use nonnegative INR amounts with at most two decimal places, accumulated as integer paise.
+- Accept calendar dates as DD-MM-YYYY with optional HH:mm:ss, or numeric Excel date cells with the workbook's 1900/1904 date system. Invalid dates reject the import with row-specific errors.
 - Failed imports leave the prior successful totals intact.
 - Imported data is kept in memory only and clears on refresh. Browser persistence is outside the reduced scope.
 
 ## Validation completed
 
-- Unit/component tests cover calculations, transfers, fixed columns, invalid data, account errors, and replacement uploads in XLS and XLSX formats.
-- Chromium browser tests cover real XLSX/XLS uploads, unknown accounts, all three totals, replacement behavior, refresh, and mobile layout.
+- 32 unit/component tests cover calculations, transfers, fixed columns, invalid data, account errors, replacement uploads, Excel date systems, leap days, monthly/annual/custom totals, inclusive boundaries, and invalid or empty periods.
+- 3 Chromium browser tests cover real XLSX/XLS uploads, account errors, all three totals, date selection, replacement behavior, refresh, and mobile layout.
 - TypeScript build and lint passed; production build passed with a non-blocking bundle-size warning from the spreadsheet parser.
 - Browser checks use generated Excel fixtures; the user's full export has not been supplied.

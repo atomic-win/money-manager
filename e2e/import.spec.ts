@@ -62,3 +62,46 @@ test('the empty account config produces actionable errors', async ({ page }) => 
   await expect(page.getByRole('alert')).toContainText('src/config/accounts.json')
   await expect(page.getByLabel('Not imported')).toHaveCount(3)
 })
+
+test('selects months, calendar years, and inclusive custom ranges on mobile', async ({ page }) => {
+  await page.route('**/src/config/accounts.json*', (route) => route.fulfill({
+    contentType: 'application/javascript', body: `export default ${JSON.stringify(testAccounts)}`,
+  }))
+  await page.goto('/')
+  await page.getByLabel('Choose an Excel file').setInputFiles({
+    name: 'dated.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(workbookFile([
+      transaction('Bank', 'Income', 100, 'General', '31-12-2025 23:59:59'),
+      transaction('Bank', 'Income', 200, 'General', '01-01-2026 00:00:00'),
+      transaction('Bank', 'Expense', 20, 'General', '31-01-2026 23:59:59'),
+      transaction('Bank', 'Transfer-Out', 50, 'Investments', '31-01-2026 23:59:59'),
+      transaction('Investments', 'Transfer-Out', 10, 'Bank', '01-02-2026 00:00:00'),
+    ], undefined, 'xlsx')),
+  })
+  const selector = page.getByLabel('Date range')
+  await selector.selectOption('month')
+  await page.getByLabel('Month', { exact: true }).fill('2026-01')
+  await expect(page.getByRole('row', { name: /Income/ })).toContainText('200.00')
+  await expect(page.getByRole('row', { name: /Investment/ })).toContainText('50.00')
+  await expect(page.getByRole('row', { name: /Expense/ })).toContainText('20.00')
+  await selector.selectOption('year')
+  await page.getByLabel('Year (January-December)').selectOption('2025')
+  await expect(page.getByRole('row', { name: /Income/ })).toContainText('100.00')
+
+  await selector.selectOption('custom')
+  await page.getByLabel('Start date').fill('2026-01-31')
+  await page.getByLabel('End date (inclusive)').fill('2026-01-31')
+  await expect(page.getByRole('row', { name: /Investment/ })).toContainText('50.00')
+  await expect(page.getByRole('row', { name: /Expense/ })).toContainText('20.00')
+  await page.setViewportSize({ width: 375, height: 812 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: 'test-results/date-range-mobile.png', fullPage: true })
+  await page.getByLabel('End date (inclusive)').fill('2026-01-30')
+  await expect(page.getByRole('alert')).toContainText('Start date must be on or before end date.')
+  await expect(page.getByLabel('Select a valid date range')).toHaveCount(3)
+  await page.getByLabel('Start date').fill('2026-01-29')
+  await expect(page.getByText('No transactions in this period.')).toBeVisible()
+  await expect(page.getByRole('row', { name: /Investment/ })).toContainText('0.00')
+  await selector.selectOption('all')
+  await expect(page.getByRole('row', { name: /Income/ })).toContainText('300.00')
+})

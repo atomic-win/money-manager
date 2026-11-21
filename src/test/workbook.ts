@@ -10,8 +10,8 @@ export const testAccounts = {
   investmentAccounts: ['Investments', 'Other Investments'],
 }
 
-export function transaction(account: string, type: string, amount: unknown, category = 'General') {
-  return ['21-11-2026 10:45:25', account, category, '', '', amount, type, '', '', 999, 'USD', 12345]
+export function transaction(account: string, type: string, amount: unknown, category = 'General', date: unknown = '21-11-2026 10:45:25') {
+  return [date, account, category, '', '', amount, type, '', '', 999, 'USD', 12345]
 }
 
 export function workbookFile(rows: unknown[][], header = exportHeaders, bookType: 'biff8' | 'xlsx' = 'biff8'): ArrayBuffer {

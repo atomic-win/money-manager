@@ -1,4 +1,5 @@
 import { read, utils } from 'xlsx'
+import { parseTransactionDate } from './dates'
 
 export interface AccountConfig {
   investmentAccounts: string[]
@@ -10,6 +11,18 @@ export interface ImportSummary {
   investmentPaise: number
   expensePaise: number
   transactionCount: number
+}
+
+export interface DatedAmounts {
+  date: string
+  incomePaise: number
+  investmentPaise: number
+  expensePaise: number
+}
+
+export interface ImportResult {
+  summary: ImportSummary
+  transactions: DatedAmounts[]
 }
 
 export class ImportError extends Error {
@@ -73,7 +86,7 @@ function amountInPaise(value: unknown): number | undefined {
 const isBlank = (value: unknown) => value == null || (typeof value === 'string' && !value.trim())
 const textCell = (value: unknown) => typeof value === 'string' ? value.trim() : ''
 
-export function importXls(data: ArrayBuffer, config: AccountConfig): ImportSummary {
+export function importXls(data: ArrayBuffer, config: AccountConfig): ImportResult {
   const { accounts, investments } = configuredAccounts(config)
   let workbook
   try {
@@ -108,10 +121,8 @@ export function importXls(data: ArrayBuffer, config: AccountConfig): ImportSumma
 
   const issues: string[] = []
   const unlisted = new Set<string>()
-  let income = 0n
-  let expense = 0n
-  let investment = 0n
-  let transactionCount = 0
+  const transactions: DatedAmounts[] = []
+  const date1904 = Boolean(workbook.Workbook?.WBProps?.date1904)
 
   for (let index = headerIndex + 1; index < sheet.rows.length; index++) {
     const row = sheet.rows[index]
@@ -121,7 +132,9 @@ export function importXls(data: ArrayBuffer, config: AccountConfig): ImportSumma
     const type = textCell(row[6])
     const destination = type === 'Transfer-Out' ? textCell(row[2]) : ''
     const paise = amountInPaise(row[5])
+    const date = parseTransactionDate(row[0], date1904)
 
+    if (!date) issues.push(`${location}: Date must be a valid DD-MM-YYYY date, optionally with HH:mm:ss, or an Excel date cell.`)
     if (!account) issues.push(`${location}: the first Account column must contain an account name.`)
     if (account && !accounts.has(account)) unlisted.add(account)
     if (type === 'Transfer-Out') {
@@ -135,36 +148,50 @@ export function importXls(data: ArrayBuffer, config: AccountConfig): ImportSumma
       issues.push(`${location}: unsupported Income/Expense value "${textCell(row[6])}". Use Income, Expense, or Transfer-Out.`)
       continue
     }
-    if (paise === undefined || !account || (type === 'Transfer-Out' && !destination)) continue
+    if (paise === undefined || !date || !account || (type === 'Transfer-Out' && !destination)) continue
 
-    const amount = BigInt(paise)
-    if (type === 'Income') {
-      income += amount
-      if (investments.has(account)) investment += amount
-    } else if (type === 'Expense') {
-      expense += amount
-      if (investments.has(account)) investment -= amount
-    } else {
-      if (investments.has(account)) investment -= amount
-      if (investments.has(destination)) investment += amount
+    const sourceIsInvestment = investments.has(account)
+    let investmentPaise = 0
+    if (type === 'Income' && sourceIsInvestment) investmentPaise = paise
+    if (type === 'Expense' && sourceIsInvestment) investmentPaise = -paise
+    if (type === 'Transfer-Out') {
+      investmentPaise = (Number(investments.has(destination)) - Number(sourceIsInvestment)) * paise
     }
-    transactionCount++
+    transactions.push({
+      date,
+      incomePaise: type === 'Income' ? paise : 0,
+      expensePaise: type === 'Expense' ? paise : 0,
+      investmentPaise,
+    })
   }
 
   if (unlisted.size) {
     issues.unshift(...[...unlisted].sort().map((name) => `Unlisted account: "${name}". Add it to src/config/accounts.json and upload again.`))
   }
-  if (!transactionCount && !issues.length) issues.push('The spreadsheet contains no transactions.')
+  if (!transactions.length && !issues.length) issues.push('The spreadsheet contains no transactions.')
+  if (issues.length) throw new ImportError(issues)
+
+  return { summary: summarizeTransactions(transactions), transactions }
+}
+
+export function summarizeTransactions(transactions: DatedAmounts[]): ImportSummary {
+  let income = 0n
+  let expense = 0n
+  let investment = 0n
+  for (const transaction of transactions) {
+    income += BigInt(transaction.incomePaise)
+    expense += BigInt(transaction.expensePaise)
+    investment += BigInt(transaction.investmentPaise)
+  }
   const limit = BigInt(Number.MAX_SAFE_INTEGER)
   if ([income, expense, investment].some((amount) => amount > limit || amount < -limit)) {
-    issues.push('The calculated totals exceed the supported numeric range.')
+    throw new ImportError(['The calculated totals exceed the supported numeric range.'])
   }
-  if (issues.length) throw new ImportError(issues)
 
   return {
     incomePaise: Number(income),
     investmentPaise: Number(investment),
     expensePaise: Number(expense),
-    transactionCount,
+    transactionCount: transactions.length,
   }
 }
