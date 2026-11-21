@@ -2,19 +2,19 @@
 
 ## Status
 
-The four-row summary, date filtering, and browser-local persistence are implemented and validated.
+The four-row summary with percentage-of-income values, date filtering, and browser-local persistence are implemented and validated.
 
 ## Current scope
 
 - Build a React app using TanStack Router and shadcn UI.
 - Provide an Excel (.xlsx or .xls) upload input and one table with exactly four data rows:
 
-| Type | Total (INR) |
-| --- | --- |
-| Income | Total income across all accounts |
-| Investment | Net movement across configured investment accounts |
-| Expense | Total expenses across all accounts |
-| Surplus | Income minus Expense minus Investment |
+| Type | Total (INR) | % of income |
+| --- | --- | --- |
+| Income | Total income across all accounts | Income / Income x 100 |
+| Investment | Net movement across configured investment accounts | Investment / Income x 100 |
+| Expense | Total expenses across all accounts | Expense / Income x 100 |
+| Surplus | Income minus Expense minus Investment | Surplus / Income x 100 |
 
 - Calculate totals for All dates (default), a selected Month, a calendar Year (January-December), or a Custom date range.
 - Custom date endpoints are inclusive; date filtering uses the spreadsheet's calendar dates without timezone conversion.
@@ -65,6 +65,7 @@ Example supplied:
 - Investment means net movement in the uploaded file, not an opening balance or market valuation.
 - The investment row is not a mutually exclusive category; investment-account income and expenses also contribute to their respective rows.
 - Surplus = Income - Expense - Investment for the selected period. Preserve negative values; negative investment movement increases surplus.
+- Percentage of income = row total / income x 100 for the selected period, shown to two decimal places. Show N/A for every row when income is zero. Preserve negative percentages and values above 100%.
 
 ## Implementation checklist
 
@@ -82,6 +83,7 @@ Example supplied:
 - [x] Add and validate the Surplus row using the existing date filters and integer-paise calculations.
 - [x] Save and restore successful uploads in localStorage, with explicit errors and a clear-data action.
 - [x] Verify reload, replacement, config revalidation, corrupt data, and storage-failure behavior.
+- [x] Add and validate the percentage-of-income column, including zero-income periods and signed percentages.
 
 ## Running the app
 
@@ -103,7 +105,7 @@ Example supplied:
 
 ## Validation completed
 
-- 44 unit/component tests cover calculations, transfers, date filtering, import validation, surplus, saved-data restoration, corrupt storage, blocked storage, quota errors, and clearing only this app's saved data.
-- 4 Chromium browser tests cover real XLSX/XLS uploads, account errors, all four totals, date selection, persistent replacement behavior, reload, clearing saved data, current-config revalidation, and mobile layout.
+- 45 unit/component tests cover calculations, transfers, date filtering, import validation, surplus, signed and rounded percentages, zero-income periods, saved-data restoration, corrupt storage, blocked storage, quota errors, and clearing only this app's saved data.
+- 4 Chromium browser tests cover real XLSX/XLS uploads, account errors, all four totals and percentages, date selection, persistent replacement behavior, reload, clearing saved data, current-config revalidation, and mobile layout.
 - TypeScript build and lint passed; production build passed with a non-blocking bundle-size warning from the spreadsheet parser.
 - Browser checks use generated Excel fixtures; the user's full export has not been supplied.

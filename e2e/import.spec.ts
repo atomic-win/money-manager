@@ -24,6 +24,8 @@ test('imports XLSX, validates accounts, replaces with XLS, and fits a mobile scr
   await expect(page.getByRole('row', { name: /Investment/ })).toContainText('2,500.00')
   await expect(page.getByRole('row', { name: /Expense/ })).toContainText('2,000.00')
   await expect(page.getByRole('row', { name: /Surplus/ })).toContainText('5,500.00')
+  await expect(page.getByRole('columnheader', { name: '% of income' })).toBeVisible()
+  await expect(page.getByRole('row', { name: /Surplus/ }).getByRole('cell', { name: '55.00%' })).toBeVisible()
   await page.screenshot({ path: 'test-results/summary-desktop.png', fullPage: true })
 
   await input.setInputFiles({
@@ -46,6 +48,7 @@ test('imports XLSX, validates accounts, replaces with XLS, and fits a mobile scr
   await expect(page.getByRole('row', { name: /Investment/ })).toContainText('0.00')
   await page.setViewportSize({ width: 375, height: 812 })
   await expect(page.getByRole('table')).toBeVisible()
+  expect(await page.getByRole('table').locator('..').evaluate((container) => container.scrollWidth <= container.clientWidth)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: 'test-results/summary-mobile.png', fullPage: true })
   await page.reload()
@@ -94,6 +97,7 @@ test('selects months, calendar years, and inclusive custom ranges on mobile', as
   await expect(page.getByRole('row', { name: /Investment/ })).toContainText('50.00')
   await expect(page.getByRole('row', { name: /Expense/ })).toContainText('20.00')
   await expect(page.getByRole('row', { name: /Surplus/ })).toContainText('130.00')
+  await expect(page.getByRole('row', { name: /Investment/ }).getByRole('cell', { name: '25.00%' })).toBeVisible()
   await selector.selectOption('year')
   await page.getByLabel('Year (January-December)').selectOption('2025')
   await expect(page.getByRole('row', { name: /Income/ })).toContainText('100.00')
@@ -101,6 +105,7 @@ test('selects months, calendar years, and inclusive custom ranges on mobile', as
   await selector.selectOption('custom')
   await page.getByLabel('Start date').fill('2026-01-31')
   await page.getByLabel('End date (inclusive)').fill('2026-01-31')
+  await expect(page.getByRole('cell', { name: 'N/A' })).toHaveCount(4)
   await expect(page.getByRole('row', { name: /Surplus/ })).toContainText(/-\D*70\.00/)
   await expect(page.getByRole('row', { name: /Investment/ })).toContainText('50.00')
   await expect(page.getByRole('row', { name: /Expense/ })).toContainText('20.00')

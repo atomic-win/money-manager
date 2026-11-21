@@ -73,6 +73,7 @@ it('filters all four totals by month, calendar year, and inclusive custom dates'
   expect(selector).toHaveValue('all')
   expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('300.00')
   expect(screen.getByRole('row', { name: /Surplus/ })).toHaveTextContent('240.00')
+  expect(within(screen.getByRole('row', { name: /Investment/ })).getByRole('cell', { name: '13.33%' })).toBeInTheDocument()
 
   await user.selectOptions(selector, 'month')
   expect(screen.getByLabelText('Month')).toHaveValue('2026-02')
@@ -85,6 +86,7 @@ it('filters all four totals by month, calendar year, and inclusive custom dates'
   expect(screen.getByRole('row', { name: /Surplus/ })).toHaveTextContent('140.00')
   expect(screen.getByLabelText('Year (January-December)')).toHaveValue('2026')
   expect(screen.getByRole('row', { name: /Investment/ })).toHaveTextContent('40.00')
+  expect(within(screen.getByRole('row', { name: /Investment/ })).getByRole('cell', { name: '20.00%' })).toBeInTheDocument()
   await user.selectOptions(screen.getByLabelText('Year (January-December)'), '2025')
   expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('100.00')
   expect(screen.getByRole('row', { name: /Expense/ })).toHaveTextContent('0.00')
@@ -94,6 +96,7 @@ it('filters all four totals by month, calendar year, and inclusive custom dates'
   fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2026-01-31' } })
   fireEvent.change(screen.getByLabelText('End date (inclusive)'), { target: { value: '2026-01-31' } })
   expect(screen.getByText('2 transactions in the selected period.')).toBeInTheDocument()
+  expect(screen.getAllByRole('cell', { name: 'N/A' })).toHaveLength(4)
   expect(screen.getByRole('row', { name: /Surplus/ })).toHaveTextContent(/-\D*70\.00/)
   expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('0.00')
   expect(screen.getByRole('row', { name: /Investment/ })).toHaveTextContent('50.00')
@@ -101,6 +104,7 @@ it('filters all four totals by month, calendar year, and inclusive custom dates'
 
   fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2026-02-01' } })
   expect(screen.getByRole('alert')).toHaveTextContent('Start date must be on or before end date.')
+  expect(screen.queryAllByRole('cell', { name: 'N/A' })).toHaveLength(0)
   expect(screen.getAllByLabelText('Select a valid date range')).toHaveLength(4)
   fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '' } })
   expect(screen.getByRole('alert')).toHaveTextContent('Choose both a valid start date and end date.')
@@ -111,6 +115,7 @@ it('filters all four totals by month, calendar year, and inclusive custom dates'
   fireEvent.change(screen.getByLabelText('Month'), { target: { value: '2026-03' } })
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(screen.getByText('No transactions in this period.')).toBeInTheDocument()
+  expect(screen.getAllByRole('cell', { name: 'N/A' })).toHaveLength(4)
   expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('0.00')
   expect(screen.getByRole('row', { name: /Surplus/ })).toHaveTextContent('0.00')
 
@@ -136,6 +141,26 @@ it('keeps the selected period on import failure and resets it only on a successf
   await user.selectOptions(screen.getByLabelText('Date range'), 'month')
   expect(screen.getByLabelText('Month')).toHaveValue('2027-03')
   expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('30.00')
+})
+
+it('shows rounded percentages for every row without clamping negative values or values above 100%', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  const input = screen.getByLabelText('Choose an Excel file')
+  await user.upload(input, xls('ratios.xlsx', [
+    transaction('Bank', 'Income', 3),
+    transaction('Bank', 'Expense', 4),
+    transaction('Bank', 'Transfer-Out', 2, 'Investments'),
+  ]))
+  for (const [name, value] of [['Income', '100.00%'], ['Investment', '66.67%'], ['Expense', '133.33%'], ['Surplus', '-100.00%']]) {
+    expect(within(screen.getByRole('row', { name: new RegExp(`^${name} `) })).getByRole('cell', { name: value })).toBeInTheDocument()
+  }
+  await user.upload(input, xls('withdrawal.xlsx', [
+    transaction('Bank', 'Income', 1),
+    transaction('Investments', 'Transfer-Out', 2, 'Bank'),
+  ]))
+  expect(within(screen.getByRole('row', { name: /Investment/ })).getByRole('cell', { name: '-200.00%' })).toBeInTheDocument()
+  expect(within(screen.getByRole('row', { name: /Surplus/ })).getByRole('cell', { name: '300.00%' })).toBeInTheDocument()
 })
 
 it('restores the workbook and filename after remount and can still filter all imported dates', async () => {

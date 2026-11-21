@@ -10,6 +10,7 @@ import { isCalendarDate } from '@/lib/dates'
 import { clearWorkbook, loadWorkbook, saveWorkbook } from '@/lib/workbook-storage'
 
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
+const percentage = new Intl.NumberFormat('en-IN', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const rows = [
   { name: 'Income', key: 'incomePaise', icon: ArrowDownLeft, color: 'bg-emerald-50 text-emerald-700' },
   { name: 'Investment', key: 'investmentPaise', icon: Landmark, color: 'bg-indigo-50 text-indigo-700' },
@@ -257,26 +258,31 @@ function App() {
           )}
         </CardHeader>
         <CardContent className="px-0">
-          <Table>
-            <TableCaption className="sr-only">Income, investment net movement, expense, and surplus totals in INR</TableCaption>
+          <Table className="text-xs sm:text-sm">
+            <TableCaption className="sr-only">Income, investment net movement, expense, and surplus totals in INR and as a percentage of income</TableCaption>
             <TableHeader>
               <TableRow className="bg-muted/50 hover:bg-muted/50">
-                <TableHead className="px-6">Type</TableHead>
-                <TableHead className="px-6 text-right">Total (INR)</TableHead>
+                <TableHead className="px-3 sm:px-6">Type</TableHead>
+                <TableHead className="px-3 text-right sm:px-6">Total (INR)</TableHead>
+                <TableHead className="px-3 text-right sm:px-6">% of income</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.map(({ name, key, icon: Icon, color }) => (
                 <TableRow key={key}>
-                  <TableHead scope="row" className="h-auto px-6 py-5 font-medium text-foreground">
-                    <span className="flex items-center gap-3">
+                  <TableHead scope="row" className="h-auto px-3 py-5 font-medium text-foreground sm:px-6">
+                    <span className="flex items-center gap-2 sm:gap-3">
                       <span className={`rounded-lg p-2 ${color}`}><Icon className="size-4" aria-hidden="true" /></span>
                       {name}
                     </span>
                   </TableHead>
-                  <TableCell className="px-6 py-5 text-right text-lg font-semibold tabular-nums sm:text-xl">
+                  <TableCell className="px-3 py-5 text-right text-base font-semibold tabular-nums sm:px-6 sm:text-xl">
                     {period.summary ? currency.format(period.summary[key] / 100)
                       : <span aria-label={imported ? 'Select a valid date range' : 'Not imported'}>--</span>}
+                  </TableCell>
+                  <TableCell className="px-3 py-5 text-right tabular-nums sm:px-6">
+                    {!period.summary ? '--' : period.summary.incomePaise === 0 ? 'N/A'
+                      : percentage.format(period.summary[key] / period.summary.incomePaise)}
                   </TableCell>
                 </TableRow>
               ))}
@@ -287,6 +293,7 @@ function App() {
       <p className="mt-5 px-1 text-xs leading-relaxed text-muted-foreground">
         Income and expenses include all accounts and exclude transfers. Investment is net movement in investment accounts,
         including transfers in and out, not a current balance or market value. Surplus is income minus expenses minus investment.
+        {' '}Percentages use income for the selected period; N/A means that income is zero.
       </p>
     </main>
   )
