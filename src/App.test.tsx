@@ -1,8 +1,15 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from './App'
 import { transaction, workbookFile } from '@/test/workbook'
+import { WORKBOOK_STORAGE_KEY } from '@/lib/workbook-storage'
+
+beforeEach(() => localStorage.removeItem(WORKBOOK_STORAGE_KEY))
+afterEach(() => {
+  vi.restoreAllMocks()
+  localStorage.removeItem('other-app:test')
+})
 
 vi.mock('@/config/accounts.json', () => ({
   default: { defaultAccounts: ['Bank'], investmentAccounts: ['Investments'] },
@@ -129,4 +136,95 @@ it('keeps the selected period on import failure and resets it only on a successf
   await user.selectOptions(screen.getByLabelText('Date range'), 'month')
   expect(screen.getByLabelText('Month')).toHaveValue('2027-03')
   expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('30.00')
+})
+
+it('restores the workbook and filename after remount and can still filter all imported dates', async () => {
+  const user = userEvent.setup()
+  const { unmount } = render(<App />)
+  await user.upload(screen.getByLabelText('Choose an Excel file'), xls('saved.xlsx', [
+    transaction('Bank', 'Income', 100, 'General', '31-12-2025'),
+    transaction('Bank', 'Income', 200, 'General', '01-01-2026'),
+    transaction('Bank', 'Transfer-Out', 50, 'Investments', '01-01-2026'),
+  ]))
+  await user.selectOptions(screen.getByLabelText('Date range'), 'month')
+  unmount()
+  render(<App />)
+  expect(screen.getByRole('status')).toHaveTextContent('saved.xlsx - 3 transactions imported.')
+  expect(screen.getByLabelText('Date range')).toHaveValue('all')
+  expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('300.00')
+  expect(screen.getByRole('row', { name: /Surplus/ })).toHaveTextContent('250.00')
+  await user.selectOptions(screen.getByLabelText('Date range'), 'year')
+  await user.selectOptions(screen.getByLabelText('Year (January-December)'), '2025')
+  expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('100.00')
+  expect(screen.getByRole('row', { name: /Investment/ })).toHaveTextContent('0.00')
+})
+
+it.each(['QuotaExceededError', 'SecurityError'])('preserves the previous data when saving fails with %s', async (name) => {
+  const user = userEvent.setup()
+  const { unmount } = render(<App />)
+  const input = screen.getByLabelText('Choose an Excel file')
+  await user.upload(input, xls('previous.xlsx', [transaction('Bank', 'Income', 50)]))
+  const previous = localStorage.getItem(WORKBOOK_STORAGE_KEY)
+  const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('Storage denied', name)
+  })
+  await user.upload(input, xls('replacement.xlsx', [transaction('Bank', 'Income', 100)]))
+  expect(screen.getByRole('alert')).toHaveTextContent(name === 'QuotaExceededError'
+    ? 'Browser storage is full' : 'Cannot save the workbook to browser storage')
+  expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('50.00')
+  expect(localStorage.getItem(WORKBOOK_STORAGE_KEY)).toBe(previous)
+  setItem.mockRestore()
+  unmount()
+  render(<App />)
+  expect(screen.getByRole('status')).toHaveTextContent('previous.xlsx')
+  expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('50.00')
+})
+
+it.each([
+  '{broken json',
+  JSON.stringify({ version: 2, filename: 'saved.xlsx', content: 'AA==' }),
+  JSON.stringify({ version: 1, filename: 'saved.xlsx', content: '!!!' }),
+])('reports corrupt saved data and lets a new valid upload replace it (%s)', async (stored) => {
+  const user = userEvent.setup()
+  localStorage.setItem(WORKBOOK_STORAGE_KEY, stored)
+  render(<App />)
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not restore saved data')
+  expect(screen.getAllByLabelText('Not imported')).toHaveLength(4)
+  expect(localStorage.getItem(WORKBOOK_STORAGE_KEY)).toBe(stored)
+  await user.upload(screen.getByLabelText('Choose an Excel file'), xls('fixed.xlsx', [transaction('Bank', 'Income', 50)]))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('50.00')
+  expect(localStorage.getItem(WORKBOOK_STORAGE_KEY)).not.toBe(stored)
+})
+
+it('shows a storage error rather than crashing when storage access is blocked', () => {
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new DOMException('Storage denied', 'SecurityError')
+  })
+  render(<App />)
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not restore saved data: Storage denied')
+  expect(screen.getByLabelText('Choose an Excel file')).toBeEnabled()
+})
+
+it('clears only this app\'s saved workbook and preserves it when removal fails', async () => {
+  const user = userEvent.setup()
+  localStorage.setItem('other-app:test', 'keep me')
+  const { unmount } = render(<App />)
+  await user.upload(screen.getByLabelText('Choose an Excel file'), xls('saved.xlsx', [transaction('Bank', 'Income', 50)]))
+  const removeItem = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+    throw new DOMException('Storage denied', 'SecurityError')
+  })
+  await user.click(screen.getByRole('button', { name: 'Clear saved data' }))
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not clear saved data')
+  expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('50.00')
+  expect(localStorage.getItem(WORKBOOK_STORAGE_KEY)).not.toBeNull()
+  removeItem.mockRestore()
+  await user.click(screen.getByRole('button', { name: 'Clear saved data' }))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.getAllByLabelText('Not imported')).toHaveLength(4)
+  expect(localStorage.getItem(WORKBOOK_STORAGE_KEY)).toBeNull()
+  expect(localStorage.getItem('other-app:test')).toBe('keep me')
+  unmount()
+  render(<App />)
+  expect(screen.getAllByLabelText('Not imported')).toHaveLength(4)
 })

@@ -33,6 +33,9 @@ test('imports XLSX, validates accounts, replaces with XLS, and fits a mobile scr
   await expect(page.getByRole('alert')).toContainText('Unlisted Bank')
   await expect(page.getByRole('alert')).toContainText('Unlisted Fund')
   await expect(page.getByRole('row', { name: /Income/ })).toContainText('10,000.00')
+  await page.reload()
+  await expect(page.getByRole('status')).toContainText('money.xlsx - 4 transactions imported')
+  await expect(page.getByRole('row', { name: /Surplus/ })).toContainText('5,500.00')
 
   await input.setInputFiles({
     name: 'replacement.xls', mimeType: 'application/vnd.ms-excel',
@@ -45,6 +48,11 @@ test('imports XLSX, validates accounts, replaces with XLS, and fits a mobile scr
   await expect(page.getByRole('table')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: 'test-results/summary-mobile.png', fullPage: true })
+  await page.reload()
+  await expect(page.getByRole('status')).toContainText('replacement.xls - 1 transactions imported')
+  await expect(page.getByRole('row', { name: /Income/ })).toContainText('50.00')
+  await expect(page.getByRole('row', { name: /Surplus/ })).toContainText('50.00')
+  await page.getByRole('button', { name: 'Clear saved data' }).click()
   await page.reload()
   await expect(page.getByLabel('Not imported')).toHaveCount(4)
 })
@@ -107,4 +115,31 @@ test('selects months, calendar years, and inclusive custom ranges on mobile', as
   await expect(page.getByRole('row', { name: /Investment/ })).toContainText('0.00')
   await selector.selectOption('all')
   await expect(page.getByRole('row', { name: /Income/ })).toContainText('300.00')
+})
+
+test('revalidates saved data using the current account configuration on reload', async ({ page }) => {
+  let config = testAccounts
+  await page.route('**/src/config/accounts.json*', (route) => route.fulfill({
+    contentType: 'application/javascript', body: `export default ${JSON.stringify(config)}`,
+  }))
+  await page.goto('/')
+  await page.getByLabel('Choose an Excel file').setInputFiles({
+    name: 'saved.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(workbookFile([
+      transaction('Bank', 'Income', 100),
+      transaction('Bank', 'Transfer-Out', 50, 'Investments'),
+    ], undefined, 'xlsx')),
+  })
+  await expect(page.getByRole('row', { name: /Investment/ })).toContainText('50.00')
+  config = { defaultAccounts: ['Bank', 'Investments'], investmentAccounts: [] }
+  await page.reload()
+  await expect(page.getByRole('row', { name: /Investment/ })).toContainText('0.00')
+  await expect(page.getByRole('row', { name: /Surplus/ })).toContainText('100.00')
+  config = { defaultAccounts: ['Bank'], investmentAccounts: [] }
+  await page.reload()
+  await expect(page.getByRole('alert')).toContainText('Unlisted account: "Investments"')
+  await expect(page.getByLabel('Not imported')).toHaveCount(4)
+  config = testAccounts
+  await page.reload()
+  await expect(page.getByRole('row', { name: /Investment/ })).toContainText('50.00')
 })

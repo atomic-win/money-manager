@@ -2,7 +2,7 @@
 
 ## Status
 
-The four-row summary table, including Surplus, and date filtering are implemented and validated.
+The four-row summary, date filtering, and browser-local persistence are implemented and validated.
 
 ## Current scope
 
@@ -20,7 +20,9 @@ The four-row summary table, including Surplus, and date filtering are implemente
 - Custom date endpoints are inclusive; date filtering uses the spreadsheet's calendar dates without timezone conversion.
 - Month/year controls start with the latest date in the uploaded file; successful replacement uploads reset to All dates.
 - A successful replacement upload recalculates the table; no merging.
-- Keep the import, account configuration, validation, date selection, and calculations needed for this table. Other previously discussed features are outside the current scope; TanStack Charts is deferred because this version has no charts.
+- Persist the original workbook and filename in localStorage; restore and revalidate it against the current account config on reload. Date filters reset to All dates.
+- Provide a Clear saved data action affecting only this app's saved workbook. Report restore/save/clear failures explicitly; failed imports or storage writes preserve the prior successful dataset.
+- Keep the import, account configuration, validation, date selection, browser persistence, and calculations needed for this table. Other previously discussed features are outside the current scope; TanStack Charts is deferred because this version has no charts.
 
 ## Account configuration
 
@@ -78,6 +80,8 @@ Example supplied:
 - [x] Add All dates, Month, Year, and Custom range controls to the three-row summary.
 - [x] Validate date boundaries, empty periods, invalid ranges, and existing import behavior.
 - [x] Add and validate the Surplus row using the existing date filters and integer-paise calculations.
+- [x] Save and restore successful uploads in localStorage, with explicit errors and a clear-data action.
+- [x] Verify reload, replacement, config revalidation, corrupt data, and storage-failure behavior.
 
 ## Running the app
 
@@ -85,6 +89,7 @@ Example supplied:
 2. Edit `src/config/accounts.json`, adding exact account names to `investmentAccounts` or `defaultAccounts`. Both lists intentionally start empty. Include transfer destinations; do not list an account twice.
 3. Save the config and upload the Excel file in the app. For a production deployment, rebuild after changing the config.
 4. Use Date range above the table to select All dates, Month, Year, or Custom range. Empty periods show zero totals; invalid or incomplete ranges show an error instead of totals.
+5. Successful uploads are saved automatically in this browser. Reloading restores the workbook using the current account config and resets date selection to All dates. Use Clear saved data to remove it.
 
 ## Import boundaries
 
@@ -93,11 +98,12 @@ Example supplied:
 - Use nonnegative INR amounts with at most two decimal places, accumulated as integer paise.
 - Accept calendar dates as DD-MM-YYYY with optional HH:mm:ss, or numeric Excel date cells with the workbook's 1900/1904 date system. Invalid dates reject the import with row-specific errors.
 - Failed imports leave the prior successful totals intact.
-- Imported data is kept in memory only and clears on refresh. Browser persistence is outside the reduced scope.
+- Save the original Excel bytes as base64 plus the filename in one versioned localStorage entry. Keep browser storage private to this app's origin; no backend upload.
+- Files exceeding available localStorage space produce an error rather than silently falling back to memory-only storage.
 
 ## Validation completed
 
-- 36 unit/component tests cover calculations, transfers, fixed columns, invalid data, account errors, replacement uploads, Excel date systems, leap days, monthly/annual/custom totals, inclusive boundaries, invalid or empty periods, and signed surplus calculations and overflow.
-- 3 Chromium browser tests cover real XLSX/XLS uploads, account errors, all four totals, date selection, replacement behavior, refresh, and mobile layout.
+- 44 unit/component tests cover calculations, transfers, date filtering, import validation, surplus, saved-data restoration, corrupt storage, blocked storage, quota errors, and clearing only this app's saved data.
+- 4 Chromium browser tests cover real XLSX/XLS uploads, account errors, all four totals, date selection, persistent replacement behavior, reload, clearing saved data, current-config revalidation, and mobile layout.
 - TypeScript build and lint passed; production build passed with a non-blocking bundle-size warning from the spreadsheet parser.
 - Browser checks use generated Excel fixtures; the user's full export has not been supplied.

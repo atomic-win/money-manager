@@ -5,8 +5,9 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { ImportError, importXls, summarizeTransactions, type ImportResult } from '@/lib/import-xls'
+import { ImportError, importXls, summarizeTransactions } from '@/lib/import-xls'
 import { isCalendarDate } from '@/lib/dates'
+import { clearWorkbook, loadWorkbook, saveWorkbook } from '@/lib/workbook-storage'
 
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 const rows = [
@@ -16,15 +17,44 @@ const rows = [
   { name: 'Surplus', key: 'surplusPaise', icon: Wallet, color: 'bg-amber-50 text-amber-700' },
 ] as const
 
+function prepareImport(content: ArrayBuffer, filename: string) {
+  const data = importXls(content, accounts)
+  const firstDate = data.transactions.reduce((first, row) => row.date < first.date ? row : first).date
+  const lastDate = data.transactions.reduce((last, row) => row.date > last.date ? row : last).date
+  return { data, filename, firstDate, lastDate }
+}
+
+interface ImportState {
+  imported: ReturnType<typeof prepareImport> | null
+  storageError: string | null
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error || error instanceof DOMException ? error.message : 'Unknown error'
+}
+
+function restoreImport(): ImportState {
+  try {
+    const saved = loadWorkbook()
+    return { imported: saved ? prepareImport(saved.content, saved.filename) : null, storageError: null }
+  } catch (error) {
+    const detail = error instanceof ImportError ? error.issues.join(' ') : errorMessage(error)
+    return {
+      imported: null,
+      storageError: `Could not restore saved data: ${detail} Check your account config and browser storage permissions, or upload your file again.`,
+    }
+  }
+}
+
 function App() {
-  const [imported, setImported] = useState<{ data: ImportResult; filename: string } | null>(null)
+  const [{ imported, storageError }, setImportState] = useState(restoreImport)
   const [issues, setIssues] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
   const [mode, setMode] = useState('all')
-  const [month, setMonth] = useState('')
-  const [year, setYear] = useState('')
-  const [start, setStart] = useState('')
-  const [end, setEnd] = useState('')
+  const [month, setMonth] = useState(imported?.lastDate.slice(0, 7) ?? '')
+  const [year, setYear] = useState(imported?.lastDate.slice(0, 4) ?? '')
+  const [start, setStart] = useState(imported?.firstDate ?? '')
+  const [end, setEnd] = useState(imported?.lastDate ?? '')
 
   const years = useMemo(() => [...new Set(imported?.data.transactions.map((row) => row.date.slice(0, 4)))].sort().reverse(), [imported])
   const period = useMemo(() => {
@@ -65,21 +95,38 @@ function App() {
     setLoading(true)
     try {
       const data = await file.arrayBuffer()
-      const result = importXls(data, accounts)
-      const firstDate = result.transactions.reduce((first, row) => row.date < first.date ? row : first).date
-      const lastDate = result.transactions.reduce((last, row) => row.date > last.date ? row : last).date
-      setImported({ data: result, filename: file.name })
+      const result = prepareImport(data, file.name)
+      saveWorkbook({ filename: file.name, content: data })
+      setImportState({ imported: result, storageError: null })
       setMode('all')
-      setMonth(lastDate.slice(0, 7))
-      setYear(lastDate.slice(0, 4))
-      setStart(firstDate)
-      setEnd(lastDate)
+      setMonth(result.lastDate.slice(0, 7))
+      setYear(result.lastDate.slice(0, 4))
+      setStart(result.firstDate)
+      setEnd(result.lastDate)
     } catch (error) {
       setIssues(error instanceof ImportError ? error.issues : [
-        `Unable to import the file: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        `Unable to import the file: ${errorMessage(error)}`,
       ])
     } finally {
       setLoading(false)
+    }
+  }
+
+  function clearSavedData() {
+    try {
+      clearWorkbook()
+      setImportState({ imported: null, storageError: null })
+      setIssues([])
+      setMode('all')
+      setMonth('')
+      setYear('')
+      setStart('')
+      setEnd('')
+    } catch (error) {
+      setImportState((current) => ({
+        ...current,
+        storageError: `Could not clear saved data: ${errorMessage(error)}. Check your browser storage permissions and try again.`,
+      }))
     }
   }
 
@@ -109,7 +156,8 @@ function App() {
             <Input id="xls-file" type="file" accept=".xlsx,.xls" disabled={loading} onChange={upload}
               aria-describedby="upload-help" className="h-auto min-h-11 bg-white file:mr-3 file:cursor-pointer" />
             <p id="upload-help" className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              Each upload replaces the data and resets the date range to All dates. Refreshing clears the imported data.
+              Each successful upload replaces the saved data. Your file stays in this browser and is restored after refresh.
+              The date range starts at All dates on upload or reload.
             </p>
           </div>
           <p className="text-sm leading-relaxed text-muted-foreground">
@@ -122,8 +170,20 @@ function App() {
               ? `${imported.filename} - ${imported.data.summary.transactionCount} transactions imported.`
               : 'No file imported yet.'}
           </p>
+          <button type="button" onClick={clearSavedData} disabled={loading || (!imported && !storageError)}
+            className="rounded-md border px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+            Clear saved data
+          </button>
         </CardContent>
       </Card>
+
+      {storageError && (
+        <Alert variant="destructive" className="mb-6 border-red-200 bg-red-50">
+          <CircleAlert aria-hidden="true" />
+          <AlertTitle>Browser storage error</AlertTitle>
+          <AlertDescription>{storageError}</AlertDescription>
+        </Alert>
+      )}
 
       {issues.length > 0 && (
         <Alert variant="destructive" className="mb-6 border-red-200 bg-red-50">
