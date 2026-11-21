@@ -1,0 +1,170 @@
+import { read, utils } from 'xlsx'
+
+export interface AccountConfig {
+  investmentAccounts: string[]
+  defaultAccounts: string[]
+}
+
+export interface ImportSummary {
+  incomePaise: number
+  investmentPaise: number
+  expensePaise: number
+  transactionCount: number
+}
+
+export class ImportError extends Error {
+  readonly issues: string[]
+
+  constructor(issues: string[]) {
+    super('The file could not be imported.')
+    this.name = 'ImportError'
+    this.issues = issues
+  }
+}
+
+const headers = [
+  'Date', 'Account', 'Category', 'Subcategory', 'Note', 'INR',
+  'Income/Expense', 'Tag', 'Description', 'Amount', 'Currency', 'Account',
+]
+
+function configuredAccounts(config: AccountConfig) {
+  const accounts = new Set<string>()
+  const issues: string[] = []
+
+  for (const key of ['investmentAccounts', 'defaultAccounts'] as const) {
+    if (!Array.isArray(config[key])) {
+      issues.push(`Config: ${key} must be a list of account names.`)
+      continue
+    }
+    for (const name of config[key]) {
+      if (typeof name !== 'string' || !name.trim() || name !== name.trim()) {
+        issues.push(`Config: ${key} contains an invalid name. Use nonempty names without surrounding spaces.`)
+      } else if (accounts.has(name)) {
+        issues.push(`Config: "${name}" is listed more than once. Each account must belong to exactly one list.`)
+      } else {
+        accounts.add(name)
+      }
+    }
+  }
+
+  if (issues.length) throw new ImportError(issues)
+  return { accounts, investments: new Set(config.investmentAccounts) }
+}
+
+function amountInPaise(value: unknown): number | undefined {
+  if (typeof value === 'string') {
+    const text = value.trim()
+    // Accept ungrouped, international, and Indian digit grouping, but not malformed commas.
+    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(?:\.\d{1,2})?$/.test(text)) {
+      return undefined
+    }
+    value = Number(text.replaceAll(',', ''))
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return undefined
+  }
+  const paise = Math.round(value * 100)
+  if (!Number.isSafeInteger(paise) || Math.abs(value * 100 - paise) > 0.000001) {
+    return undefined
+  }
+  return paise
+}
+
+const isBlank = (value: unknown) => value == null || (typeof value === 'string' && !value.trim())
+const textCell = (value: unknown) => typeof value === 'string' ? value.trim() : ''
+
+export function importXls(data: ArrayBuffer, config: AccountConfig): ImportSummary {
+  const { accounts, investments } = configuredAccounts(config)
+  let workbook
+  try {
+    workbook = read(data, { type: 'array', raw: true })
+  } catch (cause) {
+    throw new ImportError([
+      `Cannot read this spreadsheet. Upload an unencrypted Excel (.xlsx or .xls) export. ${cause instanceof Error ? cause.message : 'The file is unreadable.'}`,
+    ])
+  }
+
+  const sheets = workbook.SheetNames.flatMap((name) => {
+    const sheet = workbook.Sheets[name]
+    if (!sheet?.['!ref']) return []
+    const rows = utils.sheet_to_json<unknown[]>(sheet, {
+      header: 1, defval: null, blankrows: true, raw: true, range: 0,
+    })
+    return rows.some((row) => row.some((cell) => !isBlank(cell))) ? [{ name, rows }] : []
+  })
+
+  const sheet = sheets[0]
+  if (sheets.length !== 1 || !sheet) {
+    throw new ImportError(['Upload an Excel file with exactly one nonempty transaction sheet.'])
+  }
+  const headerIndex = sheet.rows.findIndex((row) => row.some((cell) => !isBlank(cell)))
+  const header = sheet.rows[headerIndex]
+  if (!header || !headers.every((name, index) => textCell(header[index]) === name)
+    || header.slice(headers.length).some((cell) => !isBlank(cell))) {
+    throw new ImportError([
+      `Sheet "${sheet.name}" must start with these columns in this order: ${headers.join(', ')}. Keep both Account columns.`,
+    ])
+  }
+
+  const issues: string[] = []
+  const unlisted = new Set<string>()
+  let income = 0n
+  let expense = 0n
+  let investment = 0n
+  let transactionCount = 0
+
+  for (let index = headerIndex + 1; index < sheet.rows.length; index++) {
+    const row = sheet.rows[index]
+    if (!row || row.every(isBlank)) continue
+    const location = `Row ${index + 1}`
+    const account = textCell(row[1])
+    const type = textCell(row[6])
+    const destination = type === 'Transfer-Out' ? textCell(row[2]) : ''
+    const paise = amountInPaise(row[5])
+
+    if (!account) issues.push(`${location}: the first Account column must contain an account name.`)
+    if (account && !accounts.has(account)) unlisted.add(account)
+    if (type === 'Transfer-Out') {
+      if (!destination) issues.push(`${location}: a Transfer-Out needs a destination account in Category.`)
+      if (destination && !accounts.has(destination)) unlisted.add(destination)
+    }
+    if (paise === undefined) {
+      issues.push(`${location}: INR must be a nonnegative amount with at most two decimal places, within the supported numeric range.`)
+    }
+    if (type !== 'Income' && type !== 'Expense' && type !== 'Transfer-Out') {
+      issues.push(`${location}: unsupported Income/Expense value "${textCell(row[6])}". Use Income, Expense, or Transfer-Out.`)
+      continue
+    }
+    if (paise === undefined || !account || (type === 'Transfer-Out' && !destination)) continue
+
+    const amount = BigInt(paise)
+    if (type === 'Income') {
+      income += amount
+      if (investments.has(account)) investment += amount
+    } else if (type === 'Expense') {
+      expense += amount
+      if (investments.has(account)) investment -= amount
+    } else {
+      if (investments.has(account)) investment -= amount
+      if (investments.has(destination)) investment += amount
+    }
+    transactionCount++
+  }
+
+  if (unlisted.size) {
+    issues.unshift(...[...unlisted].sort().map((name) => `Unlisted account: "${name}". Add it to src/config/accounts.json and upload again.`))
+  }
+  if (!transactionCount && !issues.length) issues.push('The spreadsheet contains no transactions.')
+  const limit = BigInt(Number.MAX_SAFE_INTEGER)
+  if ([income, expense, investment].some((amount) => amount > limit || amount < -limit)) {
+    issues.push('The calculated totals exceed the supported numeric range.')
+  }
+  if (issues.length) throw new ImportError(issues)
+
+  return {
+    incomePaise: Number(income),
+    investmentPaise: Number(investment),
+    expensePaise: Number(expense),
+    transactionCount,
+  }
+}
