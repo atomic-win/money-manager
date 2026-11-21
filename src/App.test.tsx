@@ -188,6 +188,72 @@ it('navigates years, months, and equal-length custom windows and disables unavai
   expect(next).toBeDisabled()
 })
 
+it('switches between normal totals and monthly EMA with a configurable decay rate', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  const toggle = screen.getByRole('switch', { name: 'Exponential moving average (EMA)' })
+  expect(toggle).toBeDisabled()
+  await user.upload(screen.getByLabelText('Choose an Excel file'), xls('ema.xlsx', [
+    transaction('Bank', 'Income', 100, 'General', '01-01-2026'),
+    transaction('Bank', 'Expense', 20, 'General', '01-01-2026'),
+    transaction('Bank', 'Transfer-Out', 50, 'Investments', '01-01-2026'),
+    transaction('Bank', 'Income', 300, 'General', '01-02-2026'),
+    transaction('Bank', 'Expense', 60, 'General', '01-02-2026'),
+    transaction('Investments', 'Transfer-Out', 10, 'Bank', '01-02-2026'),
+  ]))
+  const selector = screen.getByLabelText('Date range')
+  expect(toggle).not.toBeChecked()
+  await user.selectOptions(selector, 'month')
+  await user.click(toggle)
+  expect(screen.getByLabelText('Decay rate')).toHaveValue(0.2)
+  expect(screen.getByRole('columnheader', { name: 'EMA (INR)' })).toBeInTheDocument()
+  expect(within(screen.getByRole('row', { name: /^Income / })).getByRole('cell', { name: /140\.00/ })).toBeInTheDocument()
+  expect(screen.getByRole('row', { name: /Expense/ })).toHaveTextContent('28.00')
+  expect(screen.getByRole('row', { name: /Investment/ })).toHaveTextContent('38.00')
+  expect(screen.getByRole('row', { name: /Surplus/ })).toHaveTextContent('74.00')
+  expect(within(screen.getByRole('row', { name: /Investment/ })).getByRole('cell', { name: '27.14%' })).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Decay rate'), { target: { value: '0.5' } })
+  expect(screen.getByRole('row', { name: /^Income / })).toHaveTextContent('200.00')
+  fireEvent.change(screen.getByLabelText('Decay rate'), { target: { value: '0' } })
+  expect(screen.getByRole('alert')).toHaveTextContent('Decay rate must be greater than 0 and at most 1.')
+  await user.click(toggle)
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.getByRole('row', { name: /^Income / })).toHaveTextContent('300.00')
+  await user.click(toggle)
+  await user.selectOptions(selector, 'custom')
+  expect(toggle).toBeDisabled()
+  expect(toggle).not.toBeChecked()
+  expect(screen.getByRole('columnheader', { name: 'Total (INR)' })).toBeInTheDocument()
+  await user.selectOptions(selector, 'all')
+  expect(toggle).toBeDisabled()
+})
+
+it('uses December for past annual EMA and the current month for this year, excluding future data', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  await user.upload(screen.getByLabelText('Choose an Excel file'), xls('annual-ema.xlsx', [
+    transaction('Bank', 'Income', 100, 'General', '01-11-2025'),
+    transaction('Bank', 'Income', 300, 'General', '01-12-2025'),
+    transaction('Bank', 'Income', 999, 'General', '01-12-2026'),
+  ]))
+  await user.click(screen.getByRole('switch', { name: 'Exponential moving average (EMA)' }))
+  expect(screen.getByRole('row', { name: /^Income / })).toHaveTextContent('144.31')
+  expect(screen.getByText(/EMA through 2026-11/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Previous date window' }))
+  expect(screen.getByRole('row', { name: /^Income / })).toHaveTextContent('1,680.00')
+  expect(screen.getByText(/EMA through 2025-12/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Next date window' }))
+  await user.click(screen.getByRole('button', { name: 'Next date window' }))
+  expect(screen.getByText('EMA is unavailable for future periods.')).toBeInTheDocument()
+  expect(screen.getAllByRole('cell', { name: 'N/A' })).toHaveLength(8)
+  await user.selectOptions(screen.getByLabelText('Date range'), 'month')
+  expect(screen.getByText('EMA is unavailable for future periods.')).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Month'), { target: { value: '2026-11' } })
+  expect(screen.getByRole('row', { name: /^Income / })).toHaveTextContent('12.03')
+  fireEvent.change(screen.getByLabelText('Month'), { target: { value: '2025-10' } })
+  expect(screen.getByText('EMA is unavailable before the first imported month.')).toBeInTheDocument()
+})
+
 it('keeps the selected period on import failure and resets it only on a successful replacement', async () => {
   const user = userEvent.setup()
   render(<App />)

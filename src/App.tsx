@@ -5,7 +5,8 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { ImportError, importXls, summarizeTransactions } from '@/lib/import-xls'
+import { ImportError, importXls, summarizeTransactions, type ImportSummary } from '@/lib/import-xls'
+import { summarizeEma } from '@/lib/ema'
 import { adjacentDateWindow, isCalendarDate, type DateWindow } from '@/lib/dates'
 import { clearWorkbook, loadWorkbook, saveWorkbook } from '@/lib/workbook-storage'
 
@@ -30,12 +31,19 @@ interface ImportState {
   storageError: string | null
 }
 
+interface PeriodResult {
+  summary: ImportSummary | null
+  error: string | null
+  unavailable?: string
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error || error instanceof DOMException ? error.message : 'Unknown error'
 }
 
-function currentCalendarYear(): string {
-  return String(new Date().getFullYear())
+function currentCalendarMonth(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
 function restoreImport(): ImportState {
@@ -52,7 +60,8 @@ function restoreImport(): ImportState {
 }
 
 function App() {
-  const [currentYear, setCurrentYear] = useState(currentCalendarYear)
+  const [currentMonth, setCurrentMonth] = useState(currentCalendarMonth)
+  const currentYear = currentMonth.slice(0, 4)
   const [{ imported, storageError }, setImportState] = useState(restoreImport)
   const [issues, setIssues] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
@@ -61,6 +70,11 @@ function App() {
   const [year, setYear] = useState(currentYear)
   const [start, setStart] = useState(imported?.firstDate ?? '')
   const [end, setEnd] = useState(imported?.lastDate ?? '')
+  const [emaEnabled, setEmaEnabled] = useState(false)
+  const [decayRate, setDecayRate] = useState('0.2')
+  const emaSupported = mode === 'month' || mode === 'year'
+  const emaActive = emaEnabled && emaSupported
+  const emaMonth = mode === 'year' ? (year === currentYear ? currentMonth : `${year}-12`) : month
 
   const years = useMemo(() => [...new Set([
     currentYear, year, ...(imported?.data.transactions.map((row) => row.date.slice(0, 4)) ?? []),
@@ -75,7 +89,7 @@ function App() {
     setEnd(window.end)
   }
 
-  const period = useMemo(() => {
+  const period = useMemo<PeriodResult>(() => {
     if (!imported) return { summary: null, error: null }
     let transactions = imported.data.transactions
     if (mode === 'all') return { summary: imported.data.summary, error: null }
@@ -94,12 +108,20 @@ function App() {
       transactions = transactions.filter((row) => row.date >= start && row.date <= end)
     }
     try {
+      if (emaActive) {
+        if (emaMonth > currentMonth) {
+          return { summary: null, error: null, unavailable: 'EMA is unavailable for future periods.' }
+        }
+        const summary = summarizeEma(imported.data.transactions, emaMonth, Number(decayRate), mode === 'year')
+        return summary ? { summary, error: null }
+          : { summary: null, error: null, unavailable: 'EMA is unavailable before the first imported month.' }
+      }
       return { summary: summarizeTransactions(transactions), error: null }
     } catch (error) {
       if (!(error instanceof ImportError)) throw error
       return { summary: null, error: error.issues.join(' ') }
     }
-  }, [imported, mode, month, year, start, end])
+  }, [imported, mode, month, year, start, end, emaActive, emaMonth, currentMonth, decayRate])
 
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0]
@@ -115,14 +137,16 @@ function App() {
       const data = await file.arrayBuffer()
       const result = prepareImport(data, file.name)
       saveWorkbook({ filename: file.name, content: data })
-      const defaultYear = currentCalendarYear()
-      setCurrentYear(defaultYear)
+      const defaultMonth = currentCalendarMonth()
+      setCurrentMonth(defaultMonth)
       setImportState({ imported: result, storageError: null })
       setMode('year')
       setMonth(result.lastDate.slice(0, 7))
-      setYear(defaultYear)
+      setYear(defaultMonth.slice(0, 4))
       setStart(result.firstDate)
       setEnd(result.lastDate)
+      setEmaEnabled(false)
+      setDecayRate('0.2')
     } catch (error) {
       setIssues(error instanceof ImportError ? error.issues : [
         `Unable to import the file: ${errorMessage(error)}`,
@@ -135,15 +159,17 @@ function App() {
   function clearSavedData() {
     try {
       clearWorkbook()
-      const defaultYear = currentCalendarYear()
-      setCurrentYear(defaultYear)
+      const defaultMonth = currentCalendarMonth()
+      setCurrentMonth(defaultMonth)
       setImportState({ imported: null, storageError: null })
       setIssues([])
       setMode('year')
       setMonth('')
-      setYear(defaultYear)
+      setYear(defaultMonth.slice(0, 4))
       setStart('')
       setEnd('')
+      setEmaEnabled(false)
+      setDecayRate('0.2')
     } catch (error) {
       setImportState((current) => ({
         ...current,
@@ -166,18 +192,22 @@ function App() {
       </header>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <aside aria-label="Date filters and file upload" className="min-w-0 space-y-6 lg:col-start-2 lg:row-start-1">
+        <aside aria-label="Filters and file upload" className="min-w-0 space-y-6 lg:col-start-2 lg:row-start-1">
           <Card className="shadow-none">
             <CardHeader>
-              <CardTitle className="text-lg">Date filters</CardTitle>
-              <CardDescription>Select the period for your summary.</CardDescription>
+              <CardTitle className="text-lg">Filters</CardTitle>
+              <CardDescription>Choose the period and how values are calculated.</CardDescription>
             </CardHeader>
             <CardContent>
               <fieldset disabled={!imported || loading} className="grid min-w-0 gap-4">
-                <legend className="sr-only">Summary period</legend>
+                <legend className="sr-only">Summary filters</legend>
                 <div className="min-w-0 space-y-2">
                   <label htmlFor="date-range" className="text-sm font-medium">Date range</label>
-                  <select id="date-range" value={mode} onChange={(event) => setMode(event.currentTarget.value)}
+                  <select id="date-range" value={mode} onChange={(event) => {
+                    const value = event.currentTarget.value
+                    setMode(value)
+                    if (value !== 'month' && value !== 'year') setEmaEnabled(false)
+                  }}
                     className="h-10 w-full rounded-md border bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
                     <option value="all">All dates</option>
                     <option value="month">Month</option>
@@ -229,6 +259,26 @@ function App() {
                     className="inline-flex items-center gap-1 rounded-md border px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
                     Next <ChevronRight className="size-4" aria-hidden="true" />
                   </button>
+                </div>
+                <div className="space-y-3 border-t pt-4">
+                  <label htmlFor="ema" className="flex items-center gap-3 text-sm font-medium">
+                    <input id="ema" type="checkbox" role="switch" checked={emaActive} disabled={!emaSupported}
+                      onChange={(event) => setEmaEnabled(event.currentTarget.checked)}
+                      aria-describedby="ema-help" className="size-4 accent-indigo-600 disabled:opacity-50" />
+                    Exponential moving average (EMA)
+                  </label>
+                  <p id="ema-help" className="text-xs text-muted-foreground">Available for Month and Year. Annual EMA is 12 x monthly EMA.</p>
+                  {emaActive && (
+                    <div className="space-y-2">
+                      <label htmlFor="decay-rate" className="text-sm font-medium">Decay rate</label>
+                      <Input id="decay-rate" type="number" min="0" max="1" step="any" value={decayRate}
+                        onChange={(event) => setDecayRate(event.currentTarget.value)}
+                        aria-invalid={Boolean(period.error)} aria-describedby="decay-help" />
+                      <p id="decay-help" className="text-xs text-muted-foreground">
+                        Greater than 0 and at most 1. A rate of 0.2 gives this month 20% weight and the previous EMA 80%.
+                      </p>
+                    </div>
+                  )}
                 </div>
               </fieldset>
               {period.error && <p id="period-error" role="alert" className="mt-3 text-sm text-destructive">{period.error}</p>}
@@ -295,10 +345,14 @@ function App() {
           <Card className="gap-0 overflow-hidden shadow-none" aria-busy={loading}>
             <CardHeader className="pb-5">
               <CardTitle id="summary-title" className="text-lg">Summary</CardTitle>
-              <CardDescription>Totals for the selected period, in Indian rupees.</CardDescription>
+              <CardDescription>{emaActive
+                ? mode === 'year' ? 'Annualized EMA (12 x monthly EMA), in Indian rupees.' : 'Monthly EMA, in Indian rupees.'
+                : 'Totals for the selected period, in Indian rupees.'}</CardDescription>
+              {period.unavailable && <p aria-live="polite" className="mt-3 text-sm text-muted-foreground">{period.unavailable}</p>}
               {period.summary && (
                 <p aria-live="polite" className="mt-3 text-sm text-muted-foreground">
-                  {period.summary.transactionCount === 0 ? 'No transactions in this period.'
+                  {emaActive ? `EMA through ${emaMonth}, using ${period.summary.transactionCount} transactions from the imported history.`
+                    : period.summary.transactionCount === 0 ? 'No transactions in this period.'
                     : `${period.summary.transactionCount} transactions in ${mode === 'all' ? 'all dates' : 'the selected period'}.`}
                 </p>
               )}
@@ -309,7 +363,7 @@ function App() {
                 <TableHeader>
                   <TableRow className="bg-muted/50 hover:bg-muted/50">
                     <TableHead className="px-3 sm:px-6">Type</TableHead>
-                    <TableHead className="px-3 text-right sm:px-6">Total (INR)</TableHead>
+                    <TableHead className="px-3 text-right sm:px-6">{emaActive ? 'EMA (INR)' : 'Total (INR)'}</TableHead>
                     <TableHead className="px-3 text-right sm:px-6">% of income</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -324,10 +378,11 @@ function App() {
                       </TableHead>
                       <TableCell className="px-3 py-5 text-right text-base font-semibold tabular-nums sm:px-6 sm:text-xl">
                         {period.summary ? currency.format(period.summary[key] / 100)
+                          : period.unavailable ? 'N/A'
                           : <span aria-label={imported ? 'Select a valid date range' : 'Not imported'}>--</span>}
                       </TableCell>
                       <TableCell className="px-3 py-5 text-right tabular-nums sm:px-6">
-                        {!period.summary ? '--' : period.summary.incomePaise === 0 ? 'N/A'
+                        {!period.summary ? period.unavailable ? 'N/A' : '--' : period.summary.incomePaise === 0 ? 'N/A'
                           : percentage.format(period.summary[key] / period.summary.incomePaise)}
                       </TableCell>
                     </TableRow>
@@ -339,7 +394,9 @@ function App() {
           <p className="mt-5 px-1 text-xs leading-relaxed text-muted-foreground">
             Income and expenses include all accounts and exclude transfers. Investment is net movement in investment accounts,
             including transfers in and out, not a current balance or market value. Surplus is income minus expenses minus investment.
-            {' '}Percentages use income for the selected period; N/A means that income is zero.
+            {' '}{emaActive
+              ? 'EMA starts with the first imported month and counts missing months as zero. Percentages use EMA income. N/A means EMA is unavailable or EMA income is zero.'
+              : 'Percentages use income for the selected period; N/A means that income is zero.'}
           </p>
         </section>
       </div>

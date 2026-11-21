@@ -30,14 +30,14 @@ test('imports XLSX, validates accounts, replaces with XLS, and fits a mobile scr
   await expect(page.getByRole('row', { name: /Surplus/ })).toContainText('5,500.00')
   await expect(page.getByRole('columnheader', { name: '% of income' })).toBeVisible()
   await expect(page.getByRole('row', { name: /Surplus/ }).getByRole('cell', { name: '55.00%' })).toBeVisible()
-  const panel = page.getByRole('complementary', { name: 'Date filters and file upload' })
+  const panel = page.getByRole('complementary', { name: 'Filters and file upload' })
   const summary = page.getByRole('region', { name: 'Summary' })
   await expect(panel.getByLabel('Date range')).toBeVisible()
   await expect(panel.getByLabel('Choose an Excel file')).toBeVisible()
   expect(await panel.evaluate((element) => element.getBoundingClientRect().left))
     .toBeGreaterThan(await summary.evaluate((element) => element.getBoundingClientRect().right))
   expect(await panel.getByLabel('Choose an Excel file').evaluate((element) => element.getBoundingClientRect().top))
-    .toBeGreaterThan(await panel.getByRole('group', { name: 'Summary period' }).evaluate((element) => element.getBoundingClientRect().bottom))
+    .toBeGreaterThan(await panel.getByRole('group', { name: 'Summary filters' }).evaluate((element) => element.getBoundingClientRect().bottom))
   await page.screenshot({ path: 'test-results/summary-desktop.png', fullPage: true })
 
   await input.setInputFiles({
@@ -155,6 +155,35 @@ test('selects months, calendar years, and inclusive custom ranges on mobile', as
   await expect(selector).toHaveValue('year')
   await expect(page.getByLabel('Year (January-December)')).toHaveValue('2026')
   await expect(page.getByRole('row', { name: /Income/ })).toContainText('200.00')
+})
+
+test('toggles monthly and annual EMA from the generic filters panel', async ({ page }) => {
+  await page.route('**/src/config/accounts.json*', (route) => route.fulfill({
+    contentType: 'application/javascript', body: `export default ${JSON.stringify(testAccounts)}`,
+  }))
+  await page.goto('/')
+  await page.getByLabel('Choose an Excel file').setInputFiles({
+    name: 'ema.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(workbookFile([
+      transaction('Bank', 'Income', 100, 'General', '01-10-2026'),
+      transaction('Bank', 'Income', 300, 'General', '01-11-2026'),
+    ], undefined, 'xlsx')),
+  })
+  const panel = page.getByRole('complementary', { name: 'Filters and file upload' })
+  const toggle = panel.getByRole('switch', { name: 'Exponential moving average (EMA)' })
+  await toggle.check()
+  await expect(panel.getByLabel('Decay rate')).toHaveValue('0.2')
+  await expect(page.getByRole('row', { name: /^Income / })).toContainText('1,680.00')
+  await panel.getByLabel('Date range').selectOption('month')
+  await expect(page.getByRole('row', { name: /^Income / })).toContainText('140.00')
+  await panel.getByLabel('Decay rate').fill('0.5')
+  await expect(page.getByRole('row', { name: /^Income / })).toContainText('200.00')
+  await panel.getByRole('button', { name: 'Next date window' }).click()
+  await expect(page.getByText('EMA is unavailable for future periods.')).toBeVisible()
+  await panel.getByLabel('Date range').selectOption('all')
+  await expect(toggle).toBeDisabled()
+  await expect(toggle).not.toBeChecked()
+  await expect(page.getByRole('row', { name: /^Income / })).toContainText('400.00')
 })
 
 test('revalidates saved data using the current account configuration on reload', async ({ page }) => {

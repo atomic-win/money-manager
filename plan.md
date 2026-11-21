@@ -2,12 +2,13 @@
 
 ## Status
 
-The four-row summary with percentage-of-income values, date filtering, and browser-local persistence are implemented and validated.
+The summary, date filtering, browser persistence, and configurable EMA in the generic Filters panel are implemented and validated.
 
 ## Current scope
 
 - Build a React app using TanStack Router and shadcn UI.
 - Desktop layout: summary on the left and a right-side panel with date selectors and Prev/Next on top, followed by file upload and saved-data controls. On smaller screens, the panel stacks above the summary.
+- The generic Filters section includes an EMA toggle, available only for Month and Year, with an adjustable constant decay rate defaulting to 0.2. EMA is off by default and resets off on upload, reload, clear, or switching to All dates/Custom range.
 - Provide an Excel (.xlsx or .xls) upload input and one table with exactly four data rows:
 
 | Type | Total (INR) | % of income |
@@ -69,6 +70,16 @@ Example supplied:
 - Surplus = Income - Expense - Investment for the selected period. Preserve negative values; negative investment movement increases surplus.
 - Percentage of income = row total / income x 100 for the selected period, shown to two decimal places. Show N/A for every row when income is zero. Preserve negative percentages and values above 100%.
 
+## EMA rules
+
+- EMA means exponential moving average of calendar-month totals across the imported history, not a rolling simple average.
+- Formula: EMA = alpha x current month's total + (1 - alpha) x previous EMA. The user chooses alpha, greater than 0 and at most 1; default 0.2.
+- Seed EMA with the first imported month's total. Count subsequent months without transactions as zero.
+- Month mode shows EMA through the selected month. Year mode shows 12 x monthly EMA through December for past years or the current month for the current year.
+- Future months and years show EMA as unavailable. Periods before the first imported month also have no EMA.
+- Smooth income, expenses, and investment net movement; derive surplus from those values. Percentages use EMA income while enabled.
+- Retain precision throughout calculation and annualization; round only the displayed currency/percentages. The stored workbook remains unchanged.
+
 ## Implementation checklist
 
 - [x] Confirm XLS layout, account classification, and calculation rules.
@@ -89,6 +100,8 @@ Example supplied:
 - [x] Default to Year and the current calendar year; verify missing-year data and reload behavior.
 - [x] Add and validate Prev/Next date-window navigation, including year rollover, custom windows, and disabled states.
 - [x] Move selectors and file upload into the right-side panel and verify desktop/mobile placement.
+- [x] Add EMA calculations, toggle, decay-rate input, and unavailable/error states.
+- [x] Verify monthly and annual EMA, missing months, historical/current cutoffs, and original totals with EMA off.
 
 ## Running the app
 
@@ -98,6 +111,7 @@ Example supplied:
 4. Use Date range at the top of the side panel to select All dates, Month, Year, or Custom range. Empty periods show zero totals; invalid or incomplete ranges show an error instead of totals.
    Use Prev/Next to move to the adjacent month, year, or equal-length custom window.
 5. Successful uploads are saved automatically in this browser. Reloading restores the workbook using the current account config and resets date selection to Year and the current calendar year. Use Clear saved data to remove it.
+6. In Month or Year mode, enable EMA and adjust Decay rate to view smoothed values. Annual EMA is 12 times the monthly EMA at the applicable reference month. The summary identifies the reference month used.
 
 ## Import boundaries
 
@@ -111,7 +125,7 @@ Example supplied:
 
 ## Validation completed
 
-- 51 unit/component tests cover calculations, transfers, date filtering and navigation, current-year defaults, year rollover, leap days, custom-window lengths, disabled navigation, import validation, surplus, percentages, zero-income periods, saved-data restoration, corrupt storage, blocked storage, quota errors, and clearing only this app's saved data.
-- 4 Chromium browser tests cover real XLSX/XLS uploads, account errors, all four totals and percentages, date selection and Prev/Next navigation, persistent replacement behavior, reload, clearing saved data, current-config revalidation, right-side panel placement, selectors above upload, and mobile stacking.
+- 63 unit/component tests cover calculations, date navigation, import/storage errors, surplus and percentages, plus EMA seeding, missing months, decay rates, annualization, reference-month cutoffs, future periods, and toggle behavior.
+- 5 Chromium browser tests cover Excel uploads, date navigation, totals/percentages, storage restoration and account revalidation, responsive panel layout, and monthly/annual EMA controls.
 - TypeScript build and lint passed; production build passed with a non-blocking bundle-size warning from the spreadsheet parser.
 - Browser checks use generated Excel fixtures; the user's full export has not been supplied.
