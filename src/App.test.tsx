@@ -308,6 +308,33 @@ it('sorts expense types and categories by descending current amounts without cha
   expect(order()).toEqual(['Groceries', 'Rent'])
 })
 
+it('sorts subcategories by descending amount across date, EMA, and data-start changes', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  await user.upload(screen.getByLabelText('Choose an Excel file'), xls('sorted-subcategories.xlsx', [
+    transaction('Bank', 'Income', 1000, 'Salary', '01-01-2026'),
+    transaction('Bank', 'Income', 1000, 'Salary', '01-02-2026'),
+    transaction('Bank', 'Expense', 10, 'Groceries', '01-01-2026', { subcategory: 'Fruit' }),
+    transaction('Bank', 'Expense', 500, 'Groceries', '01-01-2026', { subcategory: 'Vegetables' }),
+    transaction('Bank', 'Expense', 200, 'Groceries', '01-02-2026', { subcategory: 'Fruit' }),
+    transaction('Bank', 'Expense', 20, 'Groceries', '01-02-2026', { subcategory: 'Vegetables' }),
+    transaction('Bank', 'Expense', 100, 'Groceries', '01-02-2026'),
+  ]))
+  await user.click(screen.getByRole('link', { name: 'Expense' }))
+  await user.click(within(screen.getByRole('table')).getByRole('link', { name: 'Needs' }))
+  await user.click(within(screen.getByRole('table')).getByRole('link', { name: 'Groceries' }))
+  const order = () => within(screen.getByRole('table')).getAllByRole('link').map((link) => link.textContent)
+  expect(order()).toEqual(['Vegetables', 'Fruit', 'Unspecified'])
+  expect(within(screen.getByRole('list', { name: 'Chart series' })).getAllByRole('listitem').map((item) => item.textContent))
+    .toEqual(['Unspecified', 'Fruit', 'Vegetables'])
+  await user.selectOptions(screen.getByLabelText('Date range'), 'month')
+  expect(order()).toEqual(['Fruit', 'Unspecified', 'Vegetables'])
+  await user.click(screen.getByRole('switch', { name: 'Exponential moving average (EMA)' }))
+  expect(order()).toEqual(['Vegetables', 'Fruit', 'Unspecified'])
+  fireEvent.change(screen.getByLabelText('Data start date'), { target: { value: '2026-02-01' } })
+  expect(order()).toEqual(['Fruit', 'Unspecified', 'Vegetables'])
+})
+
 it('keeps the selected period on import failure and successful replacement', async () => {
   const user = userEvent.setup()
   render(<App />)

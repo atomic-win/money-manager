@@ -45,7 +45,7 @@ The overview and complete expense drill-down hierarchy are implemented and valid
 
 ## Expense breakdown
 
-- Expense-type and category tables sort by the current INR value descending, including EMA. Ties sort alphabetically and unavailable values sort last. Chart/legend order and subcategory table order remain unchanged.
+- Expense-type, category, and subcategory tables sort by the current INR value descending, including EMA. Ties sort alphabetically and unavailable values sort last. Chart/legend order stays unchanged, and transaction lists remain newest first.
 
 - Clicking Expense on the overview opens `/expenses` with one row and chart series per category type present in the imported expenses.
 - Define category types as keys and lists of exact expense Category names as values in `src/config/expense-categories.json` under `categoryTypes`. The config contains the user's Needs example for them to extend.
@@ -179,7 +179,7 @@ Example supplied:
 
 ## Validation completed
 
-- 89 unit/component tests cover existing workflows plus inclusive global cutoff totals, EMA re-seeding, empty included data, unchanged workbook storage, and migration of older saved filters.
+- 90 unit/component tests cover existing workflows plus inclusive global cutoff totals, EMA re-seeding, legacy saved filters, and descending subcategory ordering across date, EMA, and data-start changes.
 - 11 Chromium browser tests cover existing workflows plus cutoff effects on chart points and drill-down transactions, inclusion of the boundary date, reload persistence, and restoring excluded history.
 - TypeScript build and lint passed; production build passed with a non-blocking bundle-size warning from the spreadsheet parser.
 - Browser checks use generated Excel fixtures; the user's full export has not been supplied.
