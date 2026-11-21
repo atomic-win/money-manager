@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
-import { Tag } from 'lucide-react'
+import { ChevronRight, Tag } from 'lucide-react'
 import { useDashboard } from '@/dashboard-context'
 import { MonthlyHistoryChart } from '@/components/monthly-history-chart'
 import { SummaryCard } from '@/components/summary-card'
@@ -34,18 +34,27 @@ function ExpenseBreakdown({ categoryType, category, subcategory }: ExpenseScope)
     : categoryType !== undefined ? `Categories in ${categoryType}` : 'Expense breakdown'
   const chartTitle = category !== undefined ? 'Subcategory history' : categoryType !== undefined ? 'Category history' : 'Expense category history'
   const exists = !transactions || categoryType === undefined || transactions.some((row) => matchesExpenseScope(row, { categoryType, category, subcategory }))
+  const breadcrumbs = [
+    { label: 'Overview', link: { to: '/' as const } },
+    { label: 'Expenses', link: expenseLink({}) },
+    ...(categoryType !== undefined ? [{ label: categoryType, link: expenseLink({ categoryType }) }] : []),
+    ...(category !== undefined ? [{ label: category, link: expenseLink({ categoryType, category }) }] : []),
+    ...(subcategory !== undefined ? [{ label, link: expenseLink({ categoryType, category, subcategory }) }] : []),
+  ]
 
   return (
     <section aria-labelledby="summary-title" className="min-w-0 lg:col-start-1 lg:row-start-1">
-      <nav aria-label="Expense navigation" className="mb-4 flex flex-wrap gap-x-3 gap-y-2 text-sm text-indigo-700">
-        <Link to="/" className="underline underline-offset-4">Back to overview</Link>
-        {categoryType !== undefined && <Link to="/expenses" className="underline underline-offset-4">Expense types</Link>}
-        {category !== undefined && categoryType !== undefined && (
-          <Link to="/expenses/$categoryType" params={{ categoryType }} className="underline underline-offset-4">{categoryType}</Link>
-        )}
-        {subcategory !== undefined && category !== undefined && categoryType !== undefined && (
-          <Link to="/expenses/$categoryType/$category" params={{ categoryType, category }} className="underline underline-offset-4">{category}</Link>
-        )}
+      <nav aria-label="Breadcrumb" className="mb-4">
+        <ol className="flex flex-wrap items-center gap-y-2 text-sm">
+          {breadcrumbs.map((crumb, index) => (
+            <li key={index} className="flex min-w-0 max-w-full items-center">
+              {index > 0 && <ChevronRight aria-hidden="true" className="mx-2 size-4 shrink-0 text-muted-foreground" />}
+              {index === breadcrumbs.length - 1
+                ? <span aria-current="page" className="min-w-0 break-words font-medium text-foreground">{crumb.label}</span>
+                : <Link {...crumb.link} activeOptions={{ exact: true }} className="min-w-0 break-words text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{crumb.label}</Link>}
+            </li>
+          ))}
+        </ol>
       </nav>
       {!exists ? (
         <div className="rounded-xl border bg-card p-6">

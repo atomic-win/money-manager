@@ -56,6 +56,7 @@ The overview and complete expense drill-down hierarchy are implemented and valid
 - Show type totals and percentages of total income. Reuse the monthly/rolling/EMA chart rules, with income from all accounts as the percentage denominator.
 - Preserve a common full-workbook timeline for every type, including zero observations before a type's first expense, so EMA matches the overall expense calculation.
 - Navigation continues from category types to a type's categories, then a category's subcategories, then an individual subcategory page.
+- Breadcrumbs show Overview > Expenses > Type > Category > Subcategory as applicable, with linked ancestors, visual separators, and the current page marked as non-clickable text. Names containing slashes remain single labels; blank subcategories display Unspecified.
 - Each level has matching totals, percentages of total income, and the existing full-history chart behavior. Filters and EMA settings remain shared.
 - Group blank subcategories under Unspecified and provide a separate, unambiguous subcategory link.
 - The individual subcategory page lists its actual transactions below the chart for the selected date range, newest first. EMA does not change or expand this list.
@@ -152,6 +153,7 @@ Example supplied:
 - [x] Validate saved-filter schema, storage failures, and the updated persistence behavior.
 - [x] Add and persist the inclusive global Data start date without discarding original data.
 - [x] Verify the cutoff across summaries, charts, EMA, drill-down transactions, reloads, and legacy saved filters.
+- [x] Show complete breadcrumbs with separators, linked ancestors, and exactly one non-clickable current-page marker.
 
 ## Running the app
 
