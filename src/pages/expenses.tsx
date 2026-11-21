@@ -16,9 +16,19 @@ function ExpenseBreakdown({ categoryType, category, subcategory }: ExpenseScope)
   const series = useMemo(() => groups.map((group, index) => ({
     ...group, key: 'expensePaise' as const, stroke: `hsl(${index * 137.508 % 360} 65% 40%)`,
   })), [groups])
-  const breakdown = useMemo(() => series.map((group) => ({
-    ...group, period: getPeriodSummary(group.transactions, options),
-  })), [series, options])
+  const breakdown = useMemo(() => {
+    const rows = series.map((group) => ({ ...group, period: getPeriodSummary(group.transactions, options) }))
+    if (category === undefined) {
+      rows.sort((a, b) => {
+        const left = a.period.summary?.expensePaise
+        const right = b.period.summary?.expensePaise
+        if (left === undefined) return right === undefined ? a.name.localeCompare(b.name) : 1
+        if (right === undefined) return -1
+        return right - left || a.name.localeCompare(b.name)
+      })
+    }
+    return rows
+  }, [series, options, category])
   const isLeaf = subcategory !== undefined
   const label = subcategory || 'Unspecified'
   const typeLabel = category !== undefined ? 'Subcategory' : categoryType !== undefined ? 'Category' : 'Category type'

@@ -268,6 +268,44 @@ it('uses December for past annual EMA and the current month for this year, exclu
   expect(screen.getByText('EMA is unavailable before the first imported month.')).toBeInTheDocument()
 })
 
+it('sorts expense types and categories by descending current amounts without changing chart order', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  await user.upload(screen.getByLabelText('Choose an Excel file'), xls('sorted-expenses.xlsx', [
+    transaction('Bank', 'Income', 1000, 'Salary', '01-01-2026'),
+    transaction('Bank', 'Income', 1000, 'Salary', '01-02-2026'),
+    transaction('Bank', 'Expense', 10, 'Groceries', '01-01-2026'),
+    transaction('Bank', 'Expense', 500, 'Rent', '01-01-2026'),
+    transaction('Bank', 'Expense', 600, 'Dining', '01-01-2026'),
+    transaction('Bank', 'Expense', 200, 'Groceries', '01-02-2026'),
+    transaction('Bank', 'Expense', 20, 'Rent', '01-02-2026'),
+    transaction('Bank', 'Expense', 150, 'Dining', '01-02-2026'),
+  ]))
+  await user.click(screen.getByRole('link', { name: 'Expense' }))
+  const order = () => within(screen.getByRole('table')).getAllByRole('link').map((link) => link.textContent)
+  expect(order()).toEqual(['Wants', 'Needs'])
+  expect(within(screen.getByRole('list', { name: 'Chart series' })).getAllByRole('listitem').map((item) => item.textContent))
+    .toEqual(['Needs', 'Wants'])
+  await user.selectOptions(screen.getByLabelText('Date range'), 'month')
+  expect(order()).toEqual(['Needs', 'Wants'])
+  const ema = screen.getByRole('switch', { name: 'Exponential moving average (EMA)' })
+  await user.click(ema)
+  expect(order()).toEqual(['Wants', 'Needs'])
+  await user.click(within(screen.getByRole('table')).getByRole('link', { name: 'Needs' }))
+  expect(order()).toEqual(['Rent', 'Groceries'])
+  await user.click(ema)
+  expect(order()).toEqual(['Groceries', 'Rent'])
+  await user.click(screen.getByRole('button', { name: 'Previous date window' }))
+  expect(order()).toEqual(['Rent', 'Groceries'])
+  fireEvent.change(screen.getByLabelText('Month'), { target: { value: '2026-03' } })
+  expect(order()).toEqual(['Groceries', 'Rent'])
+  await user.click(ema)
+  await user.selectOptions(screen.getByLabelText('Date range'), 'year')
+  await user.click(screen.getByRole('button', { name: 'Next date window' }))
+  expect(screen.getAllByRole('cell', { name: 'N/A' })).toHaveLength(4)
+  expect(order()).toEqual(['Groceries', 'Rent'])
+})
+
 it('keeps the selected period on import failure and resets it only on a successful replacement', async () => {
   const user = userEvent.setup()
   render(<App />)
