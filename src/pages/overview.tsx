@@ -9,7 +9,7 @@ export function OverviewPage() {
   const series = useMemo(() => summaryRows.map((row) => ({ ...row, transactions })), [transactions])
   const entries: SummaryEntry[] = summaryRows.map((row) => ({
     ...row, amountPaise: period.summary?.[row.key] ?? null,
-    ...(row.key === 'expensePaise' ? { link: '/expenses' as const } : {}),
+    ...(row.key === 'expensePaise' ? { link: { to: '/expenses' as const } } : {}),
   }))
   return (
     <section aria-labelledby="summary-title" className="min-w-0 lg:col-start-1 lg:row-start-1">

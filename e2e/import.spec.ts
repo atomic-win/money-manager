@@ -345,6 +345,87 @@ test('revalidates expense mappings on restore and preserves valid data after unk
   await expect(page.getByRole('row', { name: /^Essentials / })).toContainText('25.00')
 })
 
+test('drills through categories and subcategories and lists actual selected-window transactions', async ({ page }) => {
+  await page.route('**/src/config/accounts.json*', (route) => route.fulfill({
+    contentType: 'application/javascript', body: `export default ${JSON.stringify(testAccounts)}`,
+  }))
+  await page.route('**/src/config/expense-categories.json*', (route) => route.fulfill({
+    contentType: 'application/javascript',
+    body: 'export default { categoryTypes: { Needs: ["Home / food", "Groceries", "Rent"] } }',
+  }))
+  await page.goto('/')
+  await page.getByLabel('Choose an Excel file').setInputFiles({
+    name: 'details.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(workbookFile([
+      transaction('Bank', 'Income', 1000, 'Salary', '01-01-2026'),
+      transaction('Bank', 'Expense', 100, 'Home / food', '15-01-2026 08:00:00', { subcategory: 'Fresh / fruit', note: 'January grocery' }),
+      transaction('Bank', 'Income', 1000, 'Salary', '01-02-2026'),
+      transaction('Bank', 'Expense', 150, 'Home / food', '10-02-2026 09:30:45', { subcategory: 'Fresh / fruit', note: 'Morning grocery' }),
+      transaction('Bank', 'Expense', 150, 'Home / food', '10-02-2026 09:30:45', { subcategory: 'Fresh / fruit', note: 'Morning grocery' }),
+      transaction('Bank', 'Expense', 50, 'Home / food', '20-02-2026 14:45:30', {
+        subcategory: 'Fresh / fruit', note: 'Late grocery', tag: 'weekly', description: 'Fruit order', originalAmount: 12.5, currency: 'USD',
+      }),
+      transaction('Bank', 'Expense', 75, 'Home / food', '28-02-2026', { subcategory: 'Vegetables' }),
+      transaction('Bank', 'Expense', 25, 'Home / food', '26-02-2026', { note: 'No subcategory' }),
+      transaction('Bank', 'Expense', 999, 'Groceries', '10-02-2026', { subcategory: 'Fresh / fruit', note: 'Different category' }),
+    ], undefined, 'xlsx')),
+  })
+  await page.getByLabel('Date range').selectOption('month')
+  await page.getByRole('switch', { name: 'Exponential moving average (EMA)' }).check()
+  await page.getByLabel('Decay rate').fill('0.5')
+  await page.getByRole('link', { name: 'Expense', exact: true }).click()
+  await page.getByRole('table').getByRole('link', { name: 'Needs', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Categories in Needs', exact: true })).toBeVisible()
+  await page.getByRole('table').getByRole('link', { name: 'Home / food', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Subcategories in Home / food', exact: true })).toBeVisible()
+  await page.getByRole('table').getByRole('link', { name: 'Fresh / fruit', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Subcategory: Fresh / fruit', exact: true })).toBeVisible()
+  expect(new URL(page.url()).pathname).toContain('Home%20%2F%20food')
+  await expect(page.getByLabel('Date range')).toHaveValue('month')
+  await expect(page.getByLabel('Decay rate')).toHaveValue('0.5')
+  await expect(page.getByRole('row', { name: /^Fresh \/ fruit / })).toContainText('225.00')
+  const list = page.getByRole('region', { name: 'Transactions', exact: true })
+  const chart = page.getByRole('region', { name: 'Subcategory history', exact: true })
+  expect(await list.evaluate((element) => element.getBoundingClientRect().top))
+    .toBeGreaterThan(await chart.evaluate((element) => element.getBoundingClientRect().bottom))
+  await expect(list.getByRole('row')).toHaveCount(4)
+  const latest = list.getByRole('row').nth(1)
+  await expect(latest).toContainText('20-02-2026 14:45:30')
+  await expect(latest).toContainText('Bank')
+  await expect(latest).toContainText('Late grocery')
+  await expect(latest).toContainText('50.00')
+  await expect(latest).toContainText('weekly')
+  await expect(latest).toContainText('Fruit order')
+  await expect(latest).toContainText('12.5 USD')
+  await expect(list.getByText('Morning grocery', { exact: true })).toHaveCount(2)
+  await expect(list.getByText('Different category', { exact: true })).toHaveCount(0)
+  await page.screenshot({ path: 'test-results/subcategory-transactions.png', fullPage: true })
+  await page.getByRole('button', { name: 'Previous date window' }).click()
+  await expect(list.getByRole('row')).toHaveCount(2)
+  await expect(list).toContainText('January grocery')
+  await page.getByRole('button', { name: 'Next date window' }).click()
+  await page.getByLabel('Date range').selectOption('custom')
+  await page.getByLabel('Start date').fill('2026-02-10')
+  await page.getByLabel('End date (inclusive)').fill('2026-02-10')
+  await expect(list.getByRole('row')).toHaveCount(3)
+  await expect(list.getByText('Morning grocery', { exact: true })).toHaveCount(2)
+  await page.getByLabel('End date (inclusive)').fill('2026-02-09')
+  await expect(list).toContainText('Transactions unavailable: Start date must be on or before end date.')
+  await page.getByLabel('End date (inclusive)').fill('2026-02-10')
+  await page.getByRole('navigation', { name: 'Expense navigation' }).getByRole('link', { name: 'Home / food', exact: true }).click()
+  await page.getByRole('table').getByRole('link', { name: 'Unspecified', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Subcategory: Unspecified', exact: true })).toBeVisible()
+  await expect(list).toContainText('No transactions for this subcategory in the selected date range.')
+  await page.getByLabel('Date range').selectOption('month')
+  await expect(list).toContainText('No subcategory')
+  await page.reload()
+  await expect(list).toContainText('No subcategory')
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.goto('/expenses/Needs/Missing')
+  await expect(page.getByRole('alert')).toContainText('not present in the imported workbook')
+})
+
 test('revalidates saved data using the current account configuration on reload', async ({ page }) => {
   let config = testAccounts
   await page.route('**/src/config/accounts.json*', (route) => route.fulfill({

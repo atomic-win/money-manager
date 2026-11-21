@@ -13,7 +13,12 @@ const monthFormat = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'nu
 const axisCurrency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1 })
 const formatMonth = (month: string) => monthFormat.format(new Date(`${month}-01T00:00:00Z`))
 
+function formatChartValue({ value, income }: { value: number | null; income: number | null }): string {
+  return value === null ? 'N/A' : `${currency.format(value)} (${income === null || income === 0 ? 'N/A' : percentage.format(value / income)})`
+}
+
 export interface HistorySeries {
+  id?: string
   name: string
   key: SummaryValueKey
   stroke: string
@@ -38,7 +43,7 @@ export function MonthlyHistoryChart({ series, mode, ema, alpha, currentMonth,
   const result = useMemo(() => {
     try {
       const cache = new Map<DatedAmounts[], HistoryPoint[]>()
-      const data = series.flatMap(({ name, key, stroke, transactions }) => {
+      const data = series.flatMap(({ id, name, key, stroke, transactions }) => {
         if (!transactions) return []
         let points = cache.get(transactions)
         if (!points) {
@@ -46,7 +51,7 @@ export function MonthlyHistoryChart({ series, mode, ema, alpha, currentMonth,
           cache.set(transactions, points)
         }
         return points.map(({ month, summary }) => ({
-          month, series: name, stroke,
+          month, series: id ?? name, label: name, stroke,
           value: summary ? summary[key] / 100 : null,
           income: summary ? summary.incomePaise / 100 : null,
         }))
@@ -73,7 +78,13 @@ export function MonthlyHistoryChart({ series, mode, ema, alpha, currentMonth,
         },
       },
       focus: 'group-x',
-      tooltip,
+      tooltip: {
+        use: tooltip,
+        content: (points) => ({
+          title: points[0] ? formatMonth(points[0].datum.month) : '',
+          rows: points.map(({ datum }) => ({ label: datum.label, value: formatChartValue(datum), color: datum.stroke })),
+        }),
+      },
     })
   }, [result.data])
 
@@ -88,8 +99,8 @@ export function MonthlyHistoryChart({ series, mode, ema, alpha, currentMonth,
       </CardHeader>
       <CardContent className="min-w-0 space-y-4 px-3 sm:px-6">
         <ul aria-label="Chart series" className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
-          {series.map(({ name, stroke }) => (
-            <li key={name} className="flex items-center gap-2">
+          {series.map(({ id, name, stroke }) => (
+            <li key={id ?? name} className="flex items-center gap-2">
               <span aria-hidden="true" className="h-0.5 w-5" style={{ backgroundColor: stroke }} />{name}
             </li>
           ))}
@@ -104,14 +115,14 @@ export function MonthlyHistoryChart({ series, mode, ema, alpha, currentMonth,
               renderTooltipBody={({ points }) => (
                 <div className="max-w-[calc(100vw-2rem)] space-y-2 rounded-lg border bg-card p-3 text-xs text-foreground shadow-lg">
                   {points[0] && <p className="font-semibold">{formatMonth(points[0].datum.month)}</p>}
-                  {series.flatMap((row) => points.filter(({ datum }) => datum.series === row.name)).map(({ datum }) => (
+                  {series.flatMap((row) => points.filter(({ datum }) => datum.series === (row.id ?? row.name))).map(({ datum }) => (
                     <div key={`${datum.series}-${datum.month}`} className="flex items-center justify-between gap-5">
                       <span className="flex items-center gap-2">
                         <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: datum.stroke }} />
-                        {datum.series}
+                        {datum.label}
                       </span>
                       <span className="font-medium tabular-nums">
-                        {datum.value === null ? 'N/A' : `${currency.format(datum.value)} (${datum.income === null || datum.income === 0 ? 'N/A' : percentage.format(datum.value / datum.income)})`}
+                        {formatChartValue(datum)}
                       </span>
                     </div>
                   ))}

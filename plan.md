@@ -2,7 +2,7 @@
 
 ## Status
 
-The overview and expense category-type breakdown are implemented and validated, with shared filters and browser-persisted imports.
+The overview and complete expense drill-down hierarchy are implemented and validated, including individual subcategory transactions.
 
 ## Current scope
 
@@ -49,6 +49,11 @@ The overview and expense category-type breakdown are implemented and validated, 
 - Share imported data, date selection, EMA state, and decay rate across pages; navigation must not reset them.
 - Show type totals and percentages of total income. Reuse the monthly/rolling/EMA chart rules, with income from all accounts as the percentage denominator.
 - Preserve a common full-workbook timeline for every type, including zero observations before a type's first expense, so EMA matches the overall expense calculation.
+- Navigation continues from category types to a type's categories, then a category's subcategories, then an individual subcategory page.
+- Each level has matching totals, percentages of total income, and the existing full-history chart behavior. Filters and EMA settings remain shared.
+- Group blank subcategories under Unspecified and provide a separate, unambiguous subcategory link.
+- The individual subcategory page lists its actual transactions below the chart for the selected date range, newest first. EMA does not change or expand this list.
+- Transaction columns: date/time, account, note, amount in INR, tag, description, and original amount/currency. Preserve duplicate rows.
 
 Example category mapping (replace these names with the categories in your export):
 
@@ -134,6 +139,9 @@ Example supplied:
 - [x] Add expense-category mapping validation and retained category types.
 - [x] Share dashboard state and summary/chart rendering between overview and `/expenses`.
 - [x] Validate category grouping, percentages, EMA, navigation, config errors, and saved-file revalidation.
+- [x] Retain expense metadata and share date-window filtering for the transaction list.
+- [x] Add linked category/subcategory pages, breadcrumbs, charts, and individual subcategory transactions.
+- [x] Verify drill-down isolation, Unspecified groups, encoded names, filtering, persistence, and original behavior.
 
 ## Running the app
 
@@ -145,7 +153,8 @@ Example supplied:
 5. Successful uploads are saved automatically in this browser. Reloading restores the workbook using the current account config and resets date selection to Year and the current calendar year. Use Clear saved data to remove it.
 6. In Month or Year mode, enable EMA and adjust Decay rate to view smoothed values. Annual EMA is 12 times the monthly EMA at the applicable reference month. The summary identifies the reference month used.
 7. The chart always shows full workbook history with monthly points. Year mode without EMA uses trailing 12-month sums; other non-EMA modes use monthly totals. Hover, tap, or focus the chart and use arrow keys for value (% of income).
-8. Click Expense in the overview table to open the category-type breakdown. Filters and EMA settings carry over; Back to overview returns without resetting them.
+8. Click Expense, then a category type, category, and subcategory to drill down. Each level has its own page, totals, chart, and navigation links. Filters and EMA settings carry over.
+9. On an individual subcategory page, the transaction list below the chart shows actual entries in the selected date range, newest first, regardless of EMA. Blank subcategories use Unspecified; all transaction fields and duplicate rows are retained.
 
 ## Import boundaries
 
@@ -159,7 +168,7 @@ Example supplied:
 
 ## Validation completed
 
-- 79 unit/component tests cover the original workflows plus grouped category-list validation, duplicate/legacy mapping rejection, category-type grouping, all-account income denominators, and matching EMA seeds across expense types.
-- 8 Chromium browser tests cover the original flows plus expense-page navigation with shared filters, category tables/charts and percentages, direct-page reload, config remapping, and rejected unmapped categories without loss of saved data.
+- 82 unit/component tests cover the original workflows plus retained date/time and transaction metadata, nested expense isolation, duplicate transactions, shared EMA history, and unambiguous subcategory route parameters.
+- 9 Chromium browser tests cover the original flows plus the full drill-down hierarchy, shared filters, encoded names, Unspecified pages, actual transaction date filtering under EMA, inclusive custom ranges, direct reload, missing paths, and mobile layout.
 - TypeScript build and lint passed; production build passed with a non-blocking bundle-size warning from the spreadsheet parser.
 - Browser checks use generated Excel fixtures; the user's full export has not been supplied.

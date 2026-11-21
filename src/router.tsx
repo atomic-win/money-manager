@@ -1,7 +1,7 @@
 import { createRootRoute, createRoute, createRouter, type RouterHistory } from '@tanstack/react-router'
 import App from './App'
 import { OverviewPage } from './pages/overview'
-import { ExpensesPage } from './pages/expenses'
+import { ExpensesPage, ExpenseTypePage, ExpenseCategoryPage, ExpenseSubcategoryPage } from './pages/expenses'
 
 const rootRoute = createRootRoute({
   component: App,
@@ -18,7 +18,22 @@ const expensesRoute = createRoute({
   path: '/expenses',
   component: ExpensesPage,
 })
-const routeTree = rootRoute.addChildren([indexRoute, expensesRoute])
+const expenseTypeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/expenses/$categoryType',
+  component: ExpenseTypePage,
+})
+const expenseCategoryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/expenses/$categoryType/$category',
+  component: ExpenseCategoryPage,
+})
+const expenseSubcategoryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/expenses/$categoryType/$category/$subcategory',
+  component: ExpenseSubcategoryPage,
+})
+const routeTree = rootRoute.addChildren([indexRoute, expensesRoute, expenseTypeRoute, expenseCategoryRoute, expenseSubcategoryRoute])
 
 export function createAppRouter(history?: RouterHistory) {
   return createRouter({ routeTree, history })

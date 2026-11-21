@@ -23,19 +23,9 @@ export function emaReferenceMonth({ window, currentMonth }: PeriodOptions): stri
 
 export function getPeriodSummary(source: DatedAmounts[] | undefined, options: PeriodOptions): PeriodResult {
   if (!source) return { summary: null, error: null }
-  const { window: { mode, month, year, start, end }, ema, alpha, currentMonth } = options
-  let transactions = source
-  if (mode === 'month') {
-    if (!isCalendarDate(`${month}-01`)) return { summary: null, error: 'Choose a valid month.' }
-    transactions = source.filter((row) => row.date.startsWith(`${month}-`))
-  } else if (mode === 'year') {
-    transactions = source.filter((row) => row.date.startsWith(`${year}-`))
-  } else if (mode === 'custom') {
-    if (!isCalendarDate(start) || !isCalendarDate(end)) return { summary: null, error: 'Choose both a valid start date and end date.' }
-    if (start > end) return { summary: null, error: 'Start date must be on or before end date.' }
-    transactions = source.filter((row) => row.date >= start && row.date <= end)
-  }
+  const { window: { mode }, ema, alpha, currentMonth } = options
   try {
+    const transactions = filterDateWindow(source, options.window)
     if (ema && (mode === 'month' || mode === 'year')) {
       const throughMonth = emaReferenceMonth(options)
       if (throughMonth > currentMonth) return { summary: null, error: null, unavailable: 'EMA is unavailable for future periods.' }
@@ -48,4 +38,18 @@ export function getPeriodSummary(source: DatedAmounts[] | undefined, options: Pe
     if (!(error instanceof ImportError)) throw error
     return { summary: null, error: error.issues.join(' ') }
   }
+}
+
+export function filterDateWindow<T extends { date: string }>(source: T[], { mode, month, year, start, end }: DateWindow): T[] {
+  if (mode === 'month') {
+    if (!isCalendarDate(`${month}-01`)) throw new ImportError(['Choose a valid month.'])
+    return source.filter((row) => row.date.startsWith(`${month}-`))
+  }
+  if (mode === 'year') return source.filter((row) => row.date.startsWith(`${year}-`))
+  if (mode === 'custom') {
+    if (!isCalendarDate(start) || !isCalendarDate(end)) throw new ImportError(['Choose both a valid start date and end date.'])
+    if (start > end) throw new ImportError(['Start date must be on or before end date.'])
+    return source.filter((row) => row.date >= start && row.date <= end)
+  }
+  return source
 }

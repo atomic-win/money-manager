@@ -3,16 +3,18 @@ import type { LucideIcon } from 'lucide-react'
 import { useDashboard } from '@/dashboard-context'
 import { currency, percentage } from '@/lib/summary-display'
 import { emaReferenceMonth } from '@/lib/period-summary'
+import type { ExpenseLink } from '@/lib/expense-navigation'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 export interface SummaryEntry {
+  id?: string
   name: string
   amountPaise: number | null
   icon: LucideIcon
   color: string
   stroke?: string
-  link?: '/expenses'
+  link?: ExpenseLink
 }
 
 interface SummaryCardProps {
@@ -52,14 +54,14 @@ export function SummaryCard({ title, caption, entries, typeLabel = 'Type' }: Sum
             </TableRow>
           </TableHeader>
           <TableBody>
-            {entries.map(({ name, amountPaise, icon: Icon, color, stroke, link }) => (
-              <TableRow key={name}>
+            {entries.map(({ id, name, amountPaise, icon: Icon, color, stroke, link }) => (
+              <TableRow key={id ?? name}>
                 <TableHead scope="row" className="h-auto px-3 py-5 font-medium text-foreground sm:px-6">
                   <span className="flex items-center gap-2 sm:gap-3">
                     <span className={`rounded-lg p-2 ${color}`} style={stroke ? { color: stroke } : undefined}>
                       <Icon className="size-4" aria-hidden="true" />
                     </span>
-                    {link ? <Link to={link} className="text-indigo-700 underline underline-offset-4 hover:text-indigo-900">{name}</Link> : name}
+                    {link ? <Link {...link} className="text-indigo-700 underline underline-offset-4 hover:text-indigo-900">{name}</Link> : name}
                   </span>
                 </TableHead>
                 <TableCell className="px-3 py-5 text-right text-base font-semibold tabular-nums sm:px-6 sm:text-xl">

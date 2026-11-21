@@ -19,20 +19,23 @@ export function isCalendarDate(value: string): boolean {
     && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
 }
 
-export function parseTransactionDate(value: unknown, date1904: boolean): string | undefined {
+export function parseTransactionDateTime(value: unknown, date1904: boolean): { date: string; time?: string } | undefined {
   let key: string
+  let time: string | undefined
   if (typeof value === 'number' && Number.isFinite(value)) {
     const parts = SSF.parse_date_code(value, { date1904 })
     if (!parts) return undefined
     key = `${String(parts.y).padStart(4, '0')}-${String(parts.m).padStart(2, '0')}-${String(parts.d).padStart(2, '0')}`
+    time = [parts.H, parts.M, Math.floor(parts.S)].map((part) => String(part).padStart(2, '0')).join(':')
   } else if (typeof value === 'string') {
     const match = /^(\d{2})-(\d{2})-(\d{4})(?:\s+([01]\d|2[0-3]):([0-5]\d):([0-5]\d))?$/.exec(value.trim())
     if (!match) return undefined
     key = `${match[3]}-${match[2]}-${match[1]}`
+    if (match[4] !== undefined) time = `${match[4]}:${match[5]}:${match[6]}`
   } else {
     return undefined
   }
-  return isCalendarDate(key) ? key : undefined
+  return isCalendarDate(key) ? { date: key, time } : undefined
 }
 
 export function adjacentDateWindow(window: DateWindow, direction: -1 | 1): DateWindow | null {

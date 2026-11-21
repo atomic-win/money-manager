@@ -1,5 +1,5 @@
 import { read, utils } from 'xlsx'
-import { parseTransactionDate } from './dates'
+import { parseTransactionDateTime } from './dates'
 
 export interface AccountConfig {
   investmentAccounts: string[]
@@ -24,6 +24,20 @@ export interface DatedAmounts {
   investmentPaise: number
   expensePaise: number
   expenseCategoryType?: string
+  expenseDetails?: ExpenseDetails
+}
+
+export interface ExpenseDetails {
+  rowNumber: number
+  category: string
+  subcategory: string
+  dateTime: string
+  account: string
+  note: string
+  tag: string
+  description: string
+  originalAmount: string
+  currency: string
 }
 
 export interface ImportResult {
@@ -91,6 +105,7 @@ function amountInPaise(value: unknown): number | undefined {
 
 const isBlank = (value: unknown) => value == null || (typeof value === 'string' && !value.trim())
 const textCell = (value: unknown) => typeof value === 'string' ? value.trim() : ''
+const displayCell = (value: unknown) => value == null ? '' : String(value)
 
 function configuredCategoryTypes(config: ExpenseCategoryConfig): Map<string, string> {
   if (typeof config.categoryTypes !== 'object' || config.categoryTypes === null || Array.isArray(config.categoryTypes)) {
@@ -168,7 +183,8 @@ export function importXls(data: ArrayBuffer, config: AccountConfig, categoryConf
     const type = textCell(row[6])
     const destination = type === 'Transfer-Out' ? textCell(row[2]) : ''
     const paise = amountInPaise(row[5])
-    const date = parseTransactionDate(row[0], date1904)
+    const dateTime = parseTransactionDateTime(row[0], date1904)
+    const date = dateTime?.date
     const category = textCell(row[2])
     const expenseCategoryType = type === 'Expense' ? categoryTypes.get(category) : undefined
 
@@ -205,6 +221,20 @@ export function importXls(data: ArrayBuffer, config: AccountConfig, categoryConf
       expensePaise: type === 'Expense' ? paise : 0,
       investmentPaise,
       ...(expenseCategoryType === undefined ? {} : { expenseCategoryType }),
+      ...(type === 'Expense' ? {
+        expenseDetails: {
+          rowNumber: index + 1,
+          category,
+          subcategory: displayCell(row[3]).trim(),
+          dateTime: dateTime?.time ? `${date}T${dateTime.time}` : date,
+          account,
+          note: displayCell(row[4]),
+          tag: displayCell(row[7]),
+          description: displayCell(row[8]),
+          originalAmount: displayCell(row[9]),
+          currency: displayCell(row[10]).trim(),
+        },
+      } : {}),
     })
   }
 

@@ -1,42 +1,100 @@
 import { useMemo } from 'react'
-import { Link } from '@tanstack/react-router'
+import { Link, useParams } from '@tanstack/react-router'
 import { Tag } from 'lucide-react'
 import { useDashboard } from '@/dashboard-context'
-import { MonthlyHistoryChart, type HistorySeries } from '@/components/monthly-history-chart'
+import { MonthlyHistoryChart } from '@/components/monthly-history-chart'
 import { SummaryCard } from '@/components/summary-card'
-import { expenseGroups } from '@/lib/expense-groups'
+import { ExpenseTransactions } from '@/components/expense-transactions'
+import { expenseGroups, matchesExpenseScope, type ExpenseScope } from '@/lib/expense-groups'
+import { decodeSubcategory, expenseLink } from '@/lib/expense-navigation'
 import { getPeriodSummary } from '@/lib/period-summary'
 
-export function ExpensesPage() {
+function ExpenseBreakdown({ categoryType, category, subcategory }: ExpenseScope) {
   const { transactions, options } = useDashboard()
-  const series = useMemo<HistorySeries[]>(() => transactions ? expenseGroups(transactions).map((group, index) => ({
-    ...group, key: 'expensePaise', stroke: `hsl(${index * 137.508 % 360} 65% 40%)`,
-  })) : [], [transactions])
+  const groups = useMemo(() => transactions ? expenseGroups(transactions, { categoryType, category, subcategory }) : [],
+    [transactions, categoryType, category, subcategory])
+  const series = useMemo(() => groups.map((group, index) => ({
+    ...group, key: 'expensePaise' as const, stroke: `hsl(${index * 137.508 % 360} 65% 40%)`,
+  })), [groups])
   const breakdown = useMemo(() => series.map((group) => ({
     ...group, period: getPeriodSummary(group.transactions, options),
   })), [series, options])
+  const isLeaf = subcategory !== undefined
+  const label = subcategory || 'Unspecified'
+  const typeLabel = category !== undefined ? 'Subcategory' : categoryType !== undefined ? 'Category' : 'Category type'
+  const title = isLeaf ? `Subcategory: ${label}` : category !== undefined ? `Subcategories in ${category}`
+    : categoryType !== undefined ? `Categories in ${categoryType}` : 'Expense breakdown'
+  const chartTitle = category !== undefined ? 'Subcategory history' : categoryType !== undefined ? 'Category history' : 'Expense category history'
+  const exists = !transactions || categoryType === undefined || transactions.some((row) => matchesExpenseScope(row, { categoryType, category, subcategory }))
+
   return (
     <section aria-labelledby="summary-title" className="min-w-0 lg:col-start-1 lg:row-start-1">
-      <Link to="/" className="mb-4 inline-block text-sm text-indigo-700 underline underline-offset-4">Back to overview</Link>
-      <SummaryCard title="Expense breakdown" typeLabel="Category type"
-        caption="Expense totals by category type in INR and as a percentage of total income"
-        entries={breakdown.map((group) => ({
-          name: group.name, amountPaise: group.period.summary?.expensePaise ?? null,
-          icon: Tag, color: 'bg-muted', stroke: group.stroke,
-        }))} />
-      {breakdown.some((group) => group.period.error) && (
-        <p role="alert" className="mt-3 text-sm text-destructive">
-          {breakdown.filter((group) => group.period.error).map((group) => `${group.name}: ${group.period.error}`).join(' ')}
-        </p>
+      <nav aria-label="Expense navigation" className="mb-4 flex flex-wrap gap-x-3 gap-y-2 text-sm text-indigo-700">
+        <Link to="/" className="underline underline-offset-4">Back to overview</Link>
+        {categoryType !== undefined && <Link to="/expenses" className="underline underline-offset-4">Expense types</Link>}
+        {category !== undefined && categoryType !== undefined && (
+          <Link to="/expenses/$categoryType" params={{ categoryType }} className="underline underline-offset-4">{categoryType}</Link>
+        )}
+        {subcategory !== undefined && category !== undefined && categoryType !== undefined && (
+          <Link to="/expenses/$categoryType/$category" params={{ categoryType, category }} className="underline underline-offset-4">{category}</Link>
+        )}
+      </nav>
+      {!exists ? (
+        <div className="rounded-xl border bg-card p-6">
+          <h2 id="summary-title" className="text-lg font-semibold">Expense breakdown not found</h2>
+          <p role="alert" className="mt-2 text-sm text-muted-foreground">The selected category type, category, or subcategory is not present in the imported workbook.</p>
+        </div>
+      ) : (
+        <>
+          <SummaryCard title={title} typeLabel={typeLabel}
+            caption={`Expense totals by ${typeLabel.toLowerCase()} in INR and as a percentage of total income`}
+            entries={breakdown.map((group) => ({
+              id: group.id, name: group.name, amountPaise: group.period.summary?.expensePaise ?? null,
+              icon: Tag, color: 'bg-muted', stroke: group.stroke,
+              ...(!isLeaf ? { link: expenseLink(group.scope) } : {}),
+            }))} />
+          {breakdown.some((group) => group.period.error) && (
+            <p role="alert" className="mt-3 text-sm text-destructive">
+              {breakdown.filter((group) => group.period.error).map((group) => `${group.name}: ${group.period.error}`).join(' ')}
+            </p>
+          )}
+          <MonthlyHistoryChart series={series} mode={options.window.mode} ema={options.ema}
+            alpha={options.alpha} currentMonth={options.currentMonth}
+            title={chartTitle} ariaLabel={`Monthly expenses by ${typeLabel.toLowerCase()}`}
+            emptyMessage="No expenses to chart. Upload a workbook with configured expense categories." />
+          {isLeaf && <ExpenseTransactions categoryType={categoryType} category={category} subcategory={subcategory} />}
+          <p className="mt-5 px-1 text-xs leading-relaxed text-muted-foreground">
+            Expense categories are grouped using src/config/expense-categories.json. Percentages use total income from all accounts,
+            not total expenses. The chart covers the full workbook; Year mode uses trailing 12-month sums or annualized EMA.
+          </p>
+        </>
       )}
-      <MonthlyHistoryChart series={series} mode={options.window.mode} ema={options.ema}
-        alpha={options.alpha} currentMonth={options.currentMonth}
-        title="Expense category history" ariaLabel="Monthly expenses by category type"
-        emptyMessage="No expense categories to chart. Upload a workbook with configured expense categories." />
-      <p className="mt-5 px-1 text-xs leading-relaxed text-muted-foreground">
-        Expense categories are grouped using src/config/expense-categories.json. Percentages use total income from all accounts,
-        not total expenses. The chart covers the full workbook; Year mode uses trailing 12-month sums or annualized EMA.
-      </p>
     </section>
   )
+}
+
+export function ExpensesPage() {
+  return <ExpenseBreakdown />
+}
+
+export function ExpenseTypePage() {
+  const { categoryType } = useParams({ from: '/expenses/$categoryType' })
+  return <ExpenseBreakdown categoryType={categoryType} />
+}
+
+export function ExpenseCategoryPage() {
+  const { categoryType, category } = useParams({ from: '/expenses/$categoryType/$category' })
+  return <ExpenseBreakdown categoryType={categoryType} category={category} />
+}
+
+export function ExpenseSubcategoryPage() {
+  const { categoryType, category, subcategory: key } = useParams({ from: '/expenses/$categoryType/$category/$subcategory' })
+  const subcategory = decodeSubcategory(key)
+  if (subcategory === undefined) return (
+    <section className="min-w-0 p-6 lg:col-start-1 lg:row-start-1">
+      <p role="alert">Invalid subcategory link.</p>
+      <Link to="/expenses" className="text-indigo-700 underline">Back to expense types</Link>
+    </section>
+  )
+  return <ExpenseBreakdown categoryType={categoryType} category={category} subcategory={subcategory} />
 }

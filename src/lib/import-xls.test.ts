@@ -124,11 +124,13 @@ describe('fixed-format XLS import', () => {
   ])('respects Excel date epochs ($date1904) without timezone shifts', ({ date1904, serial, expected }) => {
     const workbook = utils.book_new()
     workbook.Workbook = { WBProps: { date1904 } }
-    const sheet = utils.aoa_to_sheet([exportHeaders, transaction('Bank', 'Income', 10, 'General', serial)])
+    const sheet = utils.aoa_to_sheet([exportHeaders, transaction('Bank', 'Expense', 10, 'General', serial)])
     sheet.A2.z = 'dd-mm-yyyy hh:mm:ss'
     utils.book_append_sheet(workbook, sheet, 'Transactions')
     const data: ArrayBuffer = write(workbook, { type: 'array', bookType: 'xlsx' })
-    expect(importXls(data, testAccounts).transactions[0]?.date).toBe(expected)
+    const imported = importXls(data, testAccounts).transactions[0]
+    expect(imported?.date).toBe(expected)
+    expect(imported?.expenseDetails?.dateTime).toBe(`${expected}T18:00:00`)
   })
 
   it.each([null, '31-04-2026', '29-02-2025', '21-13-2026', '21-11-2026 24:00:00', 'not a date', 60])(
@@ -239,5 +241,18 @@ describe('fixed-format XLS import', () => {
       if (!(error instanceof ImportError)) throw error
       expect(error.issues).toEqual(['Config: category type "Groceries" must contain a list of expense category names.'])
     }
+  })
+
+  it('retains expense details and time without confusing INR with the original amount', () => {
+    const { transactions } = importXls(workbookFile([
+      transaction('Bank', 'Expense', 150, 'Groceries', '10-02-2026 09:30:45', {
+        subcategory: 'Fruit', note: 123, tag: 'weekly', description: 'Market visit', originalAmount: 12.5, currency: 'USD',
+      }),
+    ]), testAccounts)
+    expect(transactions[0]?.expensePaise).toBe(15000)
+    expect(transactions[0]?.expenseDetails).toEqual({
+      rowNumber: 2, category: 'Groceries', subcategory: 'Fruit', dateTime: '2026-02-10T09:30:45',
+      account: 'Bank', note: '123', tag: 'weekly', description: 'Market visit', originalAmount: '12.5', currency: 'USD',
+    })
   })
 })
