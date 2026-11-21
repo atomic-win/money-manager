@@ -2,7 +2,7 @@
 
 ## Status
 
-The summary, date filtering, browser persistence, and configurable EMA in the generic Filters panel are implemented and validated.
+The summary, filters, and full-history monthly chart below the table are implemented and validated.
 
 ## Current scope
 
@@ -25,7 +25,11 @@ The summary, date filtering, browser persistence, and configurable EMA in the ge
 - A successful replacement upload recalculates the table; no merging.
 - Persist the original workbook and filename in localStorage; restore and revalidate it against the current account config on reload. Date filters reset to the current calendar year.
 - Provide a Clear saved data action affecting only this app's saved workbook. Report restore/save/clear failures explicitly; failed imports or storage writes preserve the prior successful dataset.
-- Keep the import, account configuration, validation, date selection, browser persistence, and calculations needed for this table. Other previously discussed features are outside the current scope; TanStack Charts is deferred because this version has no charts.
+- Add a TanStack Charts line chart below the table for Income, Investment, Expense, and Surplus.
+- The chart always spans the first through last month present in the workbook, with one point per calendar month, including zero-transaction months. Selected dates affect the table, not the chart's history extent.
+- Without EMA, Year mode plots trailing 12-month rolling sums; Month, Custom, and All dates plot monthly totals. Early rolling points use the available imported history.
+- With EMA, chart points show monthly EMA or 12 x monthly EMA in Year mode, using the configured decay rate. Future EMA months are unavailable, not projected.
+- Grouped tooltips show each series as value (% of that point's income), using the plotted monthly/rolling/EMA values. Show N/A for percentages when that income is zero.
 
 ## Account configuration
 
@@ -102,6 +106,9 @@ Example supplied:
 - [x] Move selectors and file upload into the right-side panel and verify desktop/mobile placement.
 - [x] Add EMA calculations, toggle, decay-rate input, and unavailable/error states.
 - [x] Verify monthly and annual EMA, missing months, historical/current cutoffs, and original totals with EMA off.
+- [x] Build shared monthly aggregation and chart series, reusing the existing EMA calculations.
+- [x] Add the responsive full-history chart, legend, and value/percentage tooltips below the table.
+- [x] Verify rolling windows, EMA consistency, full-history extent, tooltips, and existing behavior.
 
 ## Running the app
 
@@ -112,6 +119,7 @@ Example supplied:
    Use Prev/Next to move to the adjacent month, year, or equal-length custom window.
 5. Successful uploads are saved automatically in this browser. Reloading restores the workbook using the current account config and resets date selection to Year and the current calendar year. Use Clear saved data to remove it.
 6. In Month or Year mode, enable EMA and adjust Decay rate to view smoothed values. Annual EMA is 12 times the monthly EMA at the applicable reference month. The summary identifies the reference month used.
+7. The chart always shows full workbook history with monthly points. Year mode without EMA uses trailing 12-month sums; other non-EMA modes use monthly totals. Hover, tap, or focus the chart and use arrow keys for value (% of income).
 
 ## Import boundaries
 
@@ -125,7 +133,7 @@ Example supplied:
 
 ## Validation completed
 
-- 63 unit/component tests cover calculations, date navigation, import/storage errors, surplus and percentages, plus EMA seeding, missing months, decay rates, annualization, reference-month cutoffs, future periods, and toggle behavior.
-- 5 Chromium browser tests cover Excel uploads, date navigation, totals/percentages, storage restoration and account revalidation, responsive panel layout, and monthly/annual EMA controls.
+- 71 unit/component tests cover existing behavior plus calendar-month aggregation, exact trailing 12-month windows, shared EMA chart values, future-month gaps, and preservation of existing EMA summary bounds.
+- 6 Chromium browser tests cover existing flows plus full-workbook chart extent, exact rolling/EMA tooltip values and percentages, zero-income tooltips, keyboard interaction, and responsive chart layout.
 - TypeScript build and lint passed; production build passed with a non-blocking bundle-size warning from the spreadsheet parser.
 - Browser checks use generated Excel fixtures; the user's full export has not been supplied.

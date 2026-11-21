@@ -58,4 +58,12 @@ describe('monthly EMA', () => {
       { date: '2026-01-01', incomePaise: 1000000000000000, expensePaise: 0, investmentPaise: 0 },
     ], '2026-01', 0.2, true)).toThrow(ImportError)
   })
+
+  it('validates only the requested summary even when an earlier annualized EMA was outside range', () => {
+    const summary = summarizeEma([
+      { date: '2026-01-01', incomePaise: 1000000000000000, expensePaise: 0, investmentPaise: 0 },
+    ], '2026-12', 0.2, true)
+    expect(summary?.incomePaise).toBeGreaterThan(0)
+    expect(summary?.incomePaise).toBeLessThan(Number.MAX_SAFE_INTEGER)
+  })
 })

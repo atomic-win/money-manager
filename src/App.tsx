@@ -1,5 +1,5 @@
 import { useMemo, useState, type ChangeEvent } from 'react'
-import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, CircleAlert, FileSpreadsheet, Landmark, Wallet } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleAlert, FileSpreadsheet, Wallet } from 'lucide-react'
 import accounts from '@/config/accounts.json'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -9,15 +9,8 @@ import { ImportError, importXls, summarizeTransactions, type ImportSummary } fro
 import { summarizeEma } from '@/lib/ema'
 import { adjacentDateWindow, isCalendarDate, type DateWindow } from '@/lib/dates'
 import { clearWorkbook, loadWorkbook, saveWorkbook } from '@/lib/workbook-storage'
-
-const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
-const percentage = new Intl.NumberFormat('en-IN', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const rows = [
-  { name: 'Income', key: 'incomePaise', icon: ArrowDownLeft, color: 'bg-emerald-50 text-emerald-700' },
-  { name: 'Investment', key: 'investmentPaise', icon: Landmark, color: 'bg-indigo-50 text-indigo-700' },
-  { name: 'Expense', key: 'expensePaise', icon: ArrowUpRight, color: 'bg-rose-50 text-rose-700' },
-  { name: 'Surplus', key: 'surplusPaise', icon: Wallet, color: 'bg-amber-50 text-amber-700' },
-] as const
+import { currency, percentage, summaryRows } from '@/lib/summary-display'
+import { MonthlyHistoryChart } from '@/components/monthly-history-chart'
 
 function prepareImport(content: ArrayBuffer, filename: string) {
   const data = importXls(content, accounts)
@@ -368,7 +361,7 @@ function App() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {rows.map(({ name, key, icon: Icon, color }) => (
+                  {summaryRows.map(({ name, key, icon: Icon, color }) => (
                     <TableRow key={key}>
                       <TableHead scope="row" className="h-auto px-3 py-5 font-medium text-foreground sm:px-6">
                         <span className="flex items-center gap-2 sm:gap-3">
@@ -391,6 +384,8 @@ function App() {
               </Table>
             </CardContent>
           </Card>
+          <MonthlyHistoryChart transactions={imported?.data.transactions} mode={mode} ema={emaActive}
+            alpha={Number(decayRate)} currentMonth={currentMonth} />
           <p className="mt-5 px-1 text-xs leading-relaxed text-muted-foreground">
             Income and expenses include all accounts and exclude transfers. Investment is net movement in investment accounts,
             including transfers in and out, not a current balance or market value. Surplus is income minus expenses minus investment.

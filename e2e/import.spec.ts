@@ -186,6 +186,76 @@ test('toggles monthly and annual EMA from the generic filters panel', async ({ p
   await expect(page.getByRole('row', { name: /^Income / })).toContainText('400.00')
 })
 
+test('charts the complete workbook monthly with rolling and EMA values and percentage tooltips', async ({ page }) => {
+  await page.route('**/src/config/accounts.json*', (route) => route.fulfill({
+    contentType: 'application/javascript', body: `export default ${JSON.stringify(testAccounts)}`,
+  }))
+  await page.goto('/')
+  const rows = Array.from({ length: 15 }, (_, index) => {
+    const date = new Date(Date.UTC(2025, index, 1))
+    const day = `01-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${date.getUTCFullYear()}`
+    return [
+      transaction('Bank', 'Income', (index + 1) * 100, 'General', day),
+      transaction('Bank', 'Expense', 10, 'General', day),
+      transaction('Bank', 'Transfer-Out', 20, 'Investments', day),
+    ]
+  }).flat()
+  await page.getByLabel('Choose an Excel file').setInputFiles({
+    name: 'history.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(workbookFile(rows, undefined, 'xlsx')),
+  })
+  const history = page.getByRole('region', { name: 'Monthly history' })
+  const chart = history.getByLabel('Monthly income, investment, expense, and surplus', { exact: true })
+  const tooltip = history.getByRole('status')
+  expect(await history.evaluate((element) => element.getBoundingClientRect().top))
+    .toBeGreaterThan(await page.getByRole('table').evaluate((element) => element.getBoundingClientRect().bottom))
+  await chart.focus()
+  await chart.press('End')
+  await expect(tooltip).toContainText('Mar 2026')
+  await expect(tooltip).toContainText('11,400.00 (100.00%)')
+  await expect(tooltip).toContainText('120.00 (1.05%)')
+  await expect(tooltip).toContainText('240.00 (2.11%)')
+  await expect(tooltip).toContainText('11,040.00 (96.84%)')
+  await chart.press('Home')
+  await expect(tooltip).toContainText('Jan 2025')
+  await expect(tooltip).toContainText('100.00 (100.00%)')
+  await page.screenshot({ path: 'test-results/monthly-history.png', fullPage: true })
+
+  await page.getByLabel('Year (January-December)').selectOption('2025')
+  await chart.focus()
+  await chart.press('End')
+  await expect(tooltip).toContainText('Mar 2026')
+  await expect(tooltip).toContainText('11,400.00 (100.00%)')
+  await page.getByLabel('Date range').selectOption('custom')
+  await page.getByLabel('Start date').fill('2026-02-01')
+  await page.getByLabel('End date (inclusive)').fill('2026-02-15')
+  await chart.focus()
+  await chart.press('End')
+  await expect(tooltip).toContainText('Mar 2026')
+  await expect(tooltip).toContainText('1,500.00 (100.00%)')
+
+  await page.getByLabel('Date range').selectOption('month')
+  await page.getByRole('switch', { name: 'Exponential moving average (EMA)' }).check()
+  await chart.focus()
+  await chart.press('End')
+  await expect(tooltip).toContainText('1,117.59 (100.00%)')
+  await page.getByLabel('Date range').selectOption('year')
+  await chart.focus()
+  await chart.press('End')
+  await expect(tooltip).toContainText('13,411.11 (100.00%)')
+
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expect(chart).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByLabel('Choose an Excel file').setInputFiles({
+    name: 'zero-income.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(workbookFile([transaction('Bank', 'Expense', 5)], undefined, 'xlsx')),
+  })
+  await chart.focus()
+  await chart.press('Home')
+  await expect(tooltip).toContainText('5.00 (N/A)')
+})
+
 test('revalidates saved data using the current account configuration on reload', async ({ page }) => {
   let config = testAccounts
   await page.route('**/src/config/accounts.json*', (route) => route.fulfill({
