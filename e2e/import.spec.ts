@@ -155,9 +155,8 @@ test('selects months, calendar years, and inclusive custom ranges on mobile', as
   await expect(page.getByRole('button', { name: 'Next date window' })).toBeDisabled()
   await expect(page.getByRole('row', { name: /Income/ })).toContainText('300.00')
   await page.reload()
-  await expect(selector).toHaveValue('year')
-  await expect(page.getByLabel('Year (January-December)')).toHaveValue('2026')
-  await expect(page.getByRole('row', { name: /Income/ })).toContainText('200.00')
+  await expect(selector).toHaveValue('all')
+  await expect(page.getByRole('row', { name: /Income/ })).toContainText('300.00')
 })
 
 test('toggles monthly and annual EMA from the generic filters panel', async ({ page }) => {
@@ -254,6 +253,10 @@ test('charts the complete workbook monthly with rolling and EMA values and perce
     name: 'zero-income.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: Buffer.from(workbookFile([transaction('Bank', 'Expense', 5)], undefined, 'xlsx')),
   })
+  await chart.focus()
+  await chart.press('Home')
+  await expect(tooltip).toContainText('60.00 (N/A)')
+  await page.getByRole('switch', { name: 'Exponential moving average (EMA)' }).uncheck()
   await chart.focus()
   await chart.press('Home')
   await expect(tooltip).toContainText('5.00 (N/A)')
@@ -424,6 +427,49 @@ test('drills through categories and subcategories and lists actual selected-wind
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.goto('/expenses/Needs/Missing')
   await expect(page.getByRole('alert')).toContainText('not present in the imported workbook')
+})
+
+test('persists filters across reload, replacement uploads, and clearing workbook data', async ({ page }) => {
+  await page.route('**/src/config/accounts.json*', (route) => route.fulfill({
+    contentType: 'application/javascript', body: `export default ${JSON.stringify(testAccounts)}`,
+  }))
+  await page.goto('/')
+  await page.getByLabel('Choose an Excel file').setInputFiles({
+    name: 'first.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(workbookFile([
+      transaction('Bank', 'Income', 100, 'Salary', '01-01-2026'),
+      transaction('Bank', 'Income', 200, 'Salary', '10-02-2026'),
+    ], undefined, 'xlsx')),
+  })
+  await page.getByLabel('Date range').selectOption('month')
+  await page.getByRole('switch', { name: 'Exponential moving average (EMA)' }).check()
+  await page.getByLabel('Decay rate').fill('0.35')
+  await page.reload()
+  await expect(page.getByLabel('Date range')).toHaveValue('month')
+  await expect(page.getByLabel('Month', { exact: true })).toHaveValue('2026-02')
+  await expect(page.getByRole('switch', { name: 'Exponential moving average (EMA)' })).toBeChecked()
+  await expect(page.getByLabel('Decay rate')).toHaveValue('0.35')
+  await page.getByLabel('Choose an Excel file').setInputFiles({
+    name: 'replacement.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(workbookFile([transaction('Bank', 'Income', 300, 'Salary', '01-03-2026')], undefined, 'xlsx')),
+  })
+  await expect(page.getByLabel('Date range')).toHaveValue('month')
+  await expect(page.getByLabel('Month', { exact: true })).toHaveValue('2026-02')
+  await expect(page.getByRole('switch', { name: 'Exponential moving average (EMA)' })).toBeChecked()
+  await expect(page.getByLabel('Decay rate')).toHaveValue('0.35')
+  await page.getByLabel('Date range').selectOption('custom')
+  await page.getByLabel('Start date').fill('2026-03-01')
+  await page.getByLabel('End date (inclusive)').fill('2026-03-15')
+  await page.reload()
+  await expect(page.getByLabel('Date range')).toHaveValue('custom')
+  await expect(page.getByLabel('Start date')).toHaveValue('2026-03-01')
+  await expect(page.getByLabel('End date (inclusive)')).toHaveValue('2026-03-15')
+  await page.getByRole('button', { name: 'Clear saved data' }).click()
+  await page.reload()
+  await expect(page.getByLabel('Not imported')).toHaveCount(4)
+  await expect(page.getByLabel('Date range')).toHaveValue('custom')
+  await expect(page.getByLabel('Start date')).toHaveValue('2026-03-01')
+  await expect(page.getByLabel('End date (inclusive)')).toHaveValue('2026-03-15')
 })
 
 test('revalidates saved data using the current account configuration on reload', async ({ page }) => {

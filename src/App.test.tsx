@@ -5,6 +5,7 @@ import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { createAppRouter } from './router'
 import { transaction, workbookFile } from '@/test/workbook'
 import { WORKBOOK_STORAGE_KEY } from '@/lib/workbook-storage'
+import { FILTER_STORAGE_KEY } from '@/lib/filter-storage'
 
 let testRouter: ReturnType<typeof createAppRouter>
 
@@ -14,6 +15,7 @@ function App() {
 
 beforeEach(async () => {
   localStorage.removeItem(WORKBOOK_STORAGE_KEY)
+  localStorage.removeItem(FILTER_STORAGE_KEY)
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 10, 21, 12))
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
@@ -306,7 +308,7 @@ it('sorts expense types and categories by descending current amounts without cha
   expect(order()).toEqual(['Groceries', 'Rent'])
 })
 
-it('keeps the selected period on import failure and resets it only on a successful replacement', async () => {
+it('keeps the selected period on import failure and successful replacement', async () => {
   const user = userEvent.setup()
   render(<App />)
   const input = screen.getByLabelText('Choose an Excel file')
@@ -318,11 +320,11 @@ it('keeps the selected period on import failure and resets it only on a successf
   expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('10.00')
 
   await user.upload(input, xls('replacement.xlsx', [transaction('Bank', 'Income', 30, 'General', '01-03-2027')]))
-  expect(screen.getByLabelText('Date range')).toHaveValue('year')
-  expect(screen.getByLabelText('Year (January-December)')).toHaveValue('2026')
+  expect(screen.getByLabelText('Date range')).toHaveValue('month')
+  expect(screen.getByLabelText('Month')).toHaveValue('2026-11')
   expect(screen.getByText('No transactions in this period.')).toBeInTheDocument()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-  await user.selectOptions(screen.getByLabelText('Date range'), 'month')
+  fireEvent.change(screen.getByLabelText('Month'), { target: { value: '2027-03' } })
   expect(screen.getByLabelText('Month')).toHaveValue('2027-03')
   expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('30.00')
 })
@@ -359,8 +361,8 @@ it('restores the workbook and filename after remount and can still filter all im
   unmount()
   render(<App />)
   expect(screen.getByRole('status')).toHaveTextContent('saved.xlsx - 3 transactions imported.')
-  expect(screen.getByLabelText('Date range')).toHaveValue('year')
-  expect(screen.getByLabelText('Year (January-December)')).toHaveValue('2026')
+  expect(screen.getByLabelText('Date range')).toHaveValue('month')
+  expect(screen.getByLabelText('Month')).toHaveValue('2026-01')
   expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('200.00')
   expect(screen.getByRole('row', { name: /Surplus/ })).toHaveTextContent('150.00')
   await user.selectOptions(screen.getByLabelText('Date range'), 'all')
@@ -372,7 +374,7 @@ it('restores the workbook and filename after remount and can still filter all im
   expect(screen.getByRole('row', { name: /Investment/ })).toHaveTextContent('0.00')
 })
 
-it('uses the browser current year even when absent from the file and picks up a new year on reload', async () => {
+it('defaults to the current year but retains the saved year after the calendar changes', async () => {
   vi.setSystemTime(new Date(2028, 11, 31, 12))
   const user = userEvent.setup()
   const { unmount } = render(<App />)
@@ -388,8 +390,76 @@ it('uses the browser current year even when absent from the file and picks up a 
   unmount()
   vi.setSystemTime(new Date(2029, 0, 1, 12))
   render(<App />)
-  expect(screen.getByLabelText('Year (January-December)')).toHaveValue('2029')
+  expect(screen.getByLabelText('Year (January-December)')).toHaveValue('2028')
+  await user.selectOptions(screen.getByLabelText('Year (January-December)'), '2029')
   expect(screen.getByRole('row', { name: /Income/ })).toHaveTextContent('20.00')
+})
+
+it('remembers EMA, rate, all date fields, and filters after clearing the workbook', async () => {
+  const user = userEvent.setup()
+  let view = render(<App />)
+  await user.upload(screen.getByLabelText('Choose an Excel file'), xls('filters.xlsx', [
+    transaction('Bank', 'Income', 100, 'Salary', '01-01-2026'),
+    transaction('Bank', 'Income', 200, 'Salary', '10-02-2026'),
+  ]))
+  await user.selectOptions(screen.getByLabelText('Date range'), 'month')
+  await user.click(screen.getByRole('switch', { name: 'Exponential moving average (EMA)' }))
+  fireEvent.change(screen.getByLabelText('Decay rate'), { target: { value: '0.35' } })
+  await user.selectOptions(screen.getByLabelText('Date range'), 'year')
+  await user.click(screen.getByRole('button', { name: 'Previous date window' }))
+  view.unmount()
+  view = render(<App />)
+  expect(screen.getByLabelText('Year (January-December)')).toHaveValue('2025')
+  expect(screen.getByRole('switch', { name: 'Exponential moving average (EMA)' })).toBeChecked()
+  expect(screen.getByLabelText('Decay rate')).toHaveValue(0.35)
+  await user.selectOptions(screen.getByLabelText('Date range'), 'month')
+  expect(screen.getByLabelText('Month')).toHaveValue('2026-02')
+  await user.selectOptions(screen.getByLabelText('Date range'), 'custom')
+  fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2026-02-05' } })
+  fireEvent.change(screen.getByLabelText('End date (inclusive)'), { target: { value: '2026-02-19' } })
+  view.unmount()
+  view = render(<App />)
+  expect(screen.getByLabelText('Date range')).toHaveValue('custom')
+  expect(screen.getByLabelText('Start date')).toHaveValue('2026-02-05')
+  expect(screen.getByLabelText('End date (inclusive)')).toHaveValue('2026-02-19')
+  const stored = localStorage.getItem(FILTER_STORAGE_KEY)
+  await user.click(screen.getByRole('button', { name: 'Clear saved data' }))
+  expect(localStorage.getItem(FILTER_STORAGE_KEY)).toBe(stored)
+  expect(localStorage.getItem(WORKBOOK_STORAGE_KEY)).toBeNull()
+  view.unmount()
+  render(<App />)
+  expect(screen.getByLabelText('Date range')).toHaveValue('custom')
+  expect(screen.getByLabelText('Start date')).toHaveValue('2026-02-05')
+})
+
+it.each(['{broken', JSON.stringify({ version: 1, filters: { mode: 'unexpected' } })])('reports corrupt saved filters and recovers with valid settings (%s)', async (stored) => {
+  localStorage.setItem(FILTER_STORAGE_KEY, stored)
+  const user = userEvent.setup()
+  render(<App />)
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not restore filters')
+  expect(screen.getByLabelText('Date range')).toHaveValue('year')
+  expect(localStorage.getItem(FILTER_STORAGE_KEY)).toBe(stored)
+  await user.upload(screen.getByLabelText('Choose an Excel file'), xls('valid.xlsx', [transaction('Bank', 'Income', 50)]))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(localStorage.getItem(FILTER_STORAGE_KEY)).not.toBe(stored)
+})
+
+it('keeps the previous filters on storage failure and can retry successfully', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  await user.upload(screen.getByLabelText('Choose an Excel file'), xls('valid.xlsx', [transaction('Bank', 'Income', 50)]))
+  const stored = localStorage.getItem(FILTER_STORAGE_KEY)
+  const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('No storage space', 'QuotaExceededError')
+  })
+  await user.selectOptions(screen.getByLabelText('Date range'), 'month')
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not save filters')
+  expect(screen.getByLabelText('Date range')).toHaveValue('year')
+  expect(localStorage.getItem(FILTER_STORAGE_KEY)).toBe(stored)
+  setItem.mockRestore()
+  await user.selectOptions(screen.getByLabelText('Date range'), 'month')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Date range')).toHaveValue('month')
 })
 
 it.each(['QuotaExceededError', 'SecurityError'])('preserves the previous data when saving fails with %s', async (name) => {

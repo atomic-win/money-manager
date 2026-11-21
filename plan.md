@@ -8,7 +8,7 @@ The overview and complete expense drill-down hierarchy are implemented and valid
 
 - Build a React app using TanStack Router and shadcn UI.
 - Desktop layout: summary on the left and a right-side panel with date selectors and Prev/Next on top, followed by file upload and saved-data controls. On smaller screens, the panel stacks above the summary.
-- The generic Filters section includes an EMA toggle, available only for Month and Year, with an adjustable constant decay rate defaulting to 0.2. EMA is off by default and resets off on upload, reload, clear, or switching to All dates/Custom range.
+- The generic Filters section includes an EMA toggle, available only for Month and Year, with an adjustable constant decay rate defaulting to 0.2. EMA is off by default and switches off for All dates/Custom range. Otherwise its setting is remembered.
 - Provide an Excel (.xlsx or .xls) upload input and one table with exactly four data rows:
 
 | Type | Total (INR) | % of income |
@@ -21,9 +21,11 @@ The overview and complete expense drill-down hierarchy are implemented and valid
 - Calculate totals for a calendar Year (January-December, defaulting to the browser's current year), All dates, a selected Month, or a Custom date range.
 - Custom date endpoints are inclusive; date filtering uses the spreadsheet's calendar dates without timezone conversion.
 - Prev/Next move by one month or one calendar year, or by the inclusive number of days in a Custom range without overlap. Disable navigation for All dates, missing data, invalid ranges, and unsupported calendar boundaries (years 0001-9999). Empty periods remain navigable.
-- The Month control starts with the latest month in the uploaded file. Startup, reload, clearing data, and successful replacement uploads select Year and the current calendar year, even if that year has no transactions.
+- Without saved filters, default to Year/current year and initialize the other date controls from the first uploaded workbook. Remember the complete selection across reloads and replacement uploads, including past-year selections.
 - A successful replacement upload recalculates the table; no merging.
-- Persist the original workbook and filename in localStorage; restore and revalidate it against the current account config on reload. Date filters reset to the current calendar year.
+- Persist the original workbook and filename in localStorage; restore and revalidate it against the current account config on reload. Persist filters in a separate versioned localStorage entry.
+- Store mode, month, year, custom start/end dates, EMA enabled state, and decay rate. Report invalid/unreadable saved filters before using defaults; failed filter writes retain the previous settings.
+- Clear saved data removes the workbook only and preserves saved filters, as requested.
 - Provide a Clear saved data action affecting only this app's saved workbook. Report restore/save/clear failures explicitly; failed imports or storage writes preserve the prior successful dataset.
 - Add a TanStack Charts line chart below the table for Income, Investment, Expense, and Surplus.
 - The chart always spans the first through last month present in the workbook, with one point per calendar month, including zero-transaction months. Selected dates affect the table, not the chart's history extent.
@@ -144,6 +146,8 @@ Example supplied:
 - [x] Retain expense metadata and share date-window filtering for the transaction list.
 - [x] Add linked category/subcategory pages, breadcrumbs, charts, and individual subcategory transactions.
 - [x] Verify drill-down isolation, Unspecified groups, encoded names, filtering, persistence, and original behavior.
+- [x] Persist and restore all filters across reloads and uploads, preserving them when the workbook is cleared.
+- [x] Validate saved-filter schema, storage failures, and the updated persistence behavior.
 
 ## Running the app
 
@@ -152,7 +156,7 @@ Example supplied:
 3. Save the config and upload the Excel file in the app. For a production deployment, rebuild after changing the config.
 4. Use Date range at the top of the side panel to select All dates, Month, Year, or Custom range. Empty periods show zero totals; invalid or incomplete ranges show an error instead of totals.
    Use Prev/Next to move to the adjacent month, year, or equal-length custom window.
-5. Successful uploads are saved automatically in this browser. Reloading restores the workbook using the current account config and resets date selection to Year and the current calendar year. Use Clear saved data to remove it.
+5. Successful uploads and filter selections are saved automatically in this browser. Reloading restores the workbook using the current config and keeps your last filters. New uploads also preserve filters. Clear saved data removes only the workbook, not the saved filters.
 6. In Month or Year mode, enable EMA and adjust Decay rate to view smoothed values. Annual EMA is 12 times the monthly EMA at the applicable reference month. The summary identifies the reference month used.
 7. The chart always shows full workbook history with monthly points. Year mode without EMA uses trailing 12-month sums; other non-EMA modes use monthly totals. Hover, tap, or focus the chart and use arrow keys for value (% of income).
 8. Click Expense, then a category type, category, and subcategory to drill down. Each level has its own page, totals, chart, and navigation links. Filters and EMA settings carry over.
@@ -170,7 +174,7 @@ Example supplied:
 
 ## Validation completed
 
-- 83 unit/component tests cover the original workflows plus retained transaction metadata, nested expense isolation, duplicates, shared EMA history, unambiguous route parameters, and descending expense-type/category ordering across date and EMA changes.
-- 9 Chromium browser tests cover the original flows plus the full drill-down hierarchy, shared filters, encoded names, Unspecified pages, actual transaction date filtering under EMA, inclusive custom ranges, direct reload, missing paths, and mobile layout.
+- 87 unit/component tests cover existing workflows plus saved filter restoration, preservation across uploads and calendar changes, clear-data independence, corrupt settings, and storage-write recovery.
+- 10 Chromium browser tests cover existing workflows plus full filter persistence across reloads, new uploads, and clearing the workbook.
 - TypeScript build and lint passed; production build passed with a non-blocking bundle-size warning from the spreadsheet parser.
 - Browser checks use generated Excel fixtures; the user's full export has not been supplied.

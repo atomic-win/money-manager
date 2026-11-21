@@ -11,6 +11,7 @@ import { adjacentDateWindow, type DateWindow } from '@/lib/dates'
 import { clearWorkbook, loadWorkbook, saveWorkbook } from '@/lib/workbook-storage'
 import { getPeriodSummary, type PeriodOptions } from '@/lib/period-summary'
 import { DashboardContext } from '@/dashboard-context'
+import { loadFilters, saveFilters, type FilterSettings } from '@/lib/filter-storage'
 
 function prepareImport(content: ArrayBuffer, filename: string) {
   const data = importXls(content, accounts, expenseCategories)
@@ -46,19 +47,26 @@ function restoreImport(): ImportState {
   }
 }
 
+function restoreFilters(defaults: FilterSettings): { settings: FilterSettings; hasSaved: boolean; error: string | null } {
+  try {
+    const saved = loadFilters()
+    return { settings: saved ?? defaults, hasSaved: saved !== null, error: null }
+  } catch (error) {
+    return { settings: defaults, hasSaved: false, error: `Could not restore filters: ${errorMessage(error)} Using defaults until you change the filters.` }
+  }
+}
+
 function App() {
   const [currentMonth, setCurrentMonth] = useState(currentCalendarMonth)
   const currentYear = currentMonth.slice(0, 4)
   const [{ imported, storageError }, setImportState] = useState(restoreImport)
   const [issues, setIssues] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
-  const [mode, setMode] = useState('year')
-  const [month, setMonth] = useState(imported?.lastDate.slice(0, 7) ?? '')
-  const [year, setYear] = useState(currentYear)
-  const [start, setStart] = useState(imported?.firstDate ?? '')
-  const [end, setEnd] = useState(imported?.lastDate ?? '')
-  const [emaEnabled, setEmaEnabled] = useState(false)
-  const [decayRate, setDecayRate] = useState('0.2')
+  const [filterState, setFilterState] = useState(() => restoreFilters({
+    mode: 'year', month: imported?.lastDate.slice(0, 7) ?? '', year: currentYear,
+    start: imported?.firstDate ?? '', end: imported?.lastDate ?? '', emaEnabled: false, decayRate: '0.2',
+  }))
+  const { mode, month, year, start, end, emaEnabled, decayRate } = filterState.settings
   const emaSupported = mode === 'month' || mode === 'year'
   const emaActive = emaEnabled && emaSupported
 
@@ -68,11 +76,18 @@ function App() {
   const previousWindow = adjacentDateWindow({ mode, month, year, start, end }, -1)
   const nextWindow = adjacentDateWindow({ mode, month, year, start, end }, 1)
 
+  function updateFilters(patch: Partial<FilterSettings>) {
+    const next = { ...filterState.settings, ...patch }
+    try {
+      saveFilters(next)
+      setFilterState({ settings: next, hasSaved: true, error: null })
+    } catch (error) {
+      setFilterState((current) => ({ ...current, error: `Could not save filters: ${errorMessage(error)} Previous filters were retained. Check browser storage permissions or available space.` }))
+    }
+  }
+
   function selectWindow(window: DateWindow) {
-    setMonth(window.month)
-    setYear(window.year)
-    setStart(window.start)
-    setEnd(window.end)
+    updateFilters(window)
   }
 
   const options = useMemo<PeriodOptions>(() => ({
@@ -97,13 +112,9 @@ function App() {
       const defaultMonth = currentCalendarMonth()
       setCurrentMonth(defaultMonth)
       setImportState({ imported: result, storageError: null })
-      setMode('year')
-      setMonth(result.lastDate.slice(0, 7))
-      setYear(defaultMonth.slice(0, 4))
-      setStart(result.firstDate)
-      setEnd(result.lastDate)
-      setEmaEnabled(false)
-      setDecayRate('0.2')
+      if (!filterState.hasSaved) {
+        updateFilters({ month: result.lastDate.slice(0, 7), start: result.firstDate, end: result.lastDate })
+      }
     } catch (error) {
       setIssues(error instanceof ImportError ? error.issues : [
         `Unable to import the file: ${errorMessage(error)}`,
@@ -120,13 +131,6 @@ function App() {
       setCurrentMonth(defaultMonth)
       setImportState({ imported: null, storageError: null })
       setIssues([])
-      setMode('year')
-      setMonth('')
-      setYear(defaultMonth.slice(0, 4))
-      setStart('')
-      setEnd('')
-      setEmaEnabled(false)
-      setDecayRate('0.2')
     } catch (error) {
       setImportState((current) => ({
         ...current,
@@ -162,8 +166,7 @@ function App() {
                   <label htmlFor="date-range" className="text-sm font-medium">Date range</label>
                   <select id="date-range" value={mode} onChange={(event) => {
                     const value = event.currentTarget.value
-                    setMode(value)
-                    if (value !== 'month' && value !== 'year') setEmaEnabled(false)
+                    updateFilters({ mode: value, emaEnabled: value === 'month' || value === 'year' ? emaEnabled : false })
                   }}
                     className="h-10 w-full rounded-md border bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
                     <option value="all">All dates</option>
@@ -176,14 +179,14 @@ function App() {
                   <div className="min-w-0 space-y-2">
                     <label htmlFor="month" className="text-sm font-medium">Month</label>
                     <Input id="month" type="month" min="0001-01" max="9999-12" value={month}
-                      onChange={(event) => setMonth(event.currentTarget.value)}
+                      onChange={(event) => updateFilters({ month: event.currentTarget.value })}
                       aria-invalid={Boolean(period.error)} aria-describedby={period.error ? 'period-error' : undefined} />
                   </div>
                 )}
                 {mode === 'year' && (
                   <div className="min-w-0 space-y-2">
                     <label htmlFor="year" className="text-sm font-medium">Year (January-December)</label>
-                    <select id="year" value={year} onChange={(event) => setYear(event.currentTarget.value)}
+                    <select id="year" value={year} onChange={(event) => updateFilters({ year: event.currentTarget.value })}
                       className="h-10 w-full rounded-md border bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
                       {years.map((value) => <option key={value} value={value}>{value}</option>)}
                     </select>
@@ -194,13 +197,13 @@ function App() {
                     <div className="min-w-0 space-y-2">
                       <label htmlFor="start-date" className="text-sm font-medium">Start date</label>
                       <Input id="start-date" type="date" min="0001-01-01" max="9999-12-31" value={start}
-                        onChange={(event) => setStart(event.currentTarget.value)}
+                        onChange={(event) => updateFilters({ start: event.currentTarget.value })}
                         aria-invalid={Boolean(period.error)} aria-describedby={period.error ? 'period-error' : undefined} />
                     </div>
                     <div className="min-w-0 space-y-2">
                       <label htmlFor="end-date" className="text-sm font-medium">End date (inclusive)</label>
                       <Input id="end-date" type="date" min="0001-01-01" max="9999-12-31" value={end}
-                        onChange={(event) => setEnd(event.currentTarget.value)}
+                        onChange={(event) => updateFilters({ end: event.currentTarget.value })}
                         aria-invalid={Boolean(period.error)} aria-describedby={period.error ? 'period-error' : undefined} />
                     </div>
                   </div>
@@ -220,7 +223,7 @@ function App() {
                 <div className="space-y-3 border-t pt-4">
                   <label htmlFor="ema" className="flex items-center gap-3 text-sm font-medium">
                     <input id="ema" type="checkbox" role="switch" checked={emaActive} disabled={!emaSupported}
-                      onChange={(event) => setEmaEnabled(event.currentTarget.checked)}
+                      onChange={(event) => updateFilters({ emaEnabled: event.currentTarget.checked })}
                       aria-describedby="ema-help" className="size-4 accent-indigo-600 disabled:opacity-50" />
                     Exponential moving average (EMA)
                   </label>
@@ -229,7 +232,7 @@ function App() {
                     <div className="space-y-2">
                       <label htmlFor="decay-rate" className="text-sm font-medium">Decay rate</label>
                       <Input id="decay-rate" type="number" min="0" max="1" step="any" value={decayRate}
-                        onChange={(event) => setDecayRate(event.currentTarget.value)}
+                        onChange={(event) => updateFilters({ decayRate: event.currentTarget.value })}
                         aria-invalid={Boolean(period.error)} aria-describedby="decay-help" />
                       <p id="decay-help" className="text-xs text-muted-foreground">
                         Greater than 0 and at most 1. A rate of 0.2 gives this month 20% weight and the previous EMA 80%.
@@ -256,7 +259,7 @@ function App() {
                   aria-describedby="upload-help" className="h-auto min-h-11 bg-white file:mr-3 file:cursor-pointer" />
                 <p id="upload-help" className="mt-3 text-xs leading-relaxed text-muted-foreground">
                   Each successful upload replaces the saved data. Your file stays in this browser and is restored after refresh.
-                  The date range starts at the current calendar year on upload or reload.
+                  Filters are remembered across uploads and reloads. Clear saved data removes only the workbook, not your filters.
                 </p>
               </div>
               <p className="text-sm leading-relaxed text-muted-foreground">
@@ -280,11 +283,14 @@ function App() {
             </CardContent>
           </Card>
 
-          {storageError && (
+          {(storageError || filterState.error) && (
             <Alert variant="destructive" className="border-red-200 bg-red-50">
               <CircleAlert aria-hidden="true" />
               <AlertTitle>Browser storage error</AlertTitle>
-              <AlertDescription>{storageError}</AlertDescription>
+              <AlertDescription>
+                {storageError && <p>{storageError}</p>}
+                {filterState.error && <p>{filterState.error}</p>}
+              </AlertDescription>
             </Alert>
           )}
 
