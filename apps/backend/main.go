@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/atomic-win/money-manager/apps/backend/apis"
+	"github.com/atomic-win/money-manager/apps/backend/apis/middleware"
 	"github.com/atomic-win/money-manager/apps/backend/infra"
 	"github.com/gin-gonic/gin"
 )
@@ -21,7 +22,7 @@ func run() error {
 	if os.Getenv("VERCEL") == "1" && os.Getenv("FIREBASE_AUTH_EMULATOR_HOST") != "" {
 		return errors.New("the Auth emulator must not be configured on Vercel")
 	}
-	origins, err := apis.ParseOrigins(os.Getenv("ALLOWED_ORIGINS"))
+	origins, err := middleware.ParseOrigins(os.Getenv("ALLOWED_ORIGINS"))
 	if err != nil {
 		return err
 	}

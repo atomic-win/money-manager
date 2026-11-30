@@ -9,7 +9,10 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/atomic-win/money-manager/apps/backend/apis/middleware"
+	"github.com/atomic-win/money-manager/apps/backend/apis/users"
 	"github.com/atomic-win/money-manager/apps/backend/core"
+	"github.com/gin-gonic/gin"
 )
 
 type verifierFunc func(context.Context, string) (core.Profile, error)
@@ -105,12 +108,12 @@ func TestCORS(t *testing.T) {
 }
 
 func TestParseOrigins(t *testing.T) {
-	got, err := ParseOrigins(" https://web.example.com, http://localhost:5173 ")
+	got, err := middleware.ParseOrigins(" https://web.example.com, http://localhost:5173 ")
 	if err != nil || !reflect.DeepEqual(got, []string{"https://web.example.com", "http://localhost:5173"}) {
 		t.Fatalf("origins = %v, error = %v", got, err)
 	}
 	for _, value := range []string{"", "*", "https://*.vercel.app", "https://web.example.com/", "https://web.example.com/path", "https://web.example.com?x=1", "null", "https://user@web.example.com"} {
-		if _, err := ParseOrigins(value); err == nil {
+		if _, err := middleware.ParseOrigins(value); err == nil {
 			t.Errorf("accepted invalid origin %q", value)
 		}
 	}
@@ -136,6 +139,69 @@ func TestAuthenticationUnavailable(t *testing.T) {
 	}
 	if body["error"] != "Authentication is temporarily unavailable." {
 		t.Fatalf("unexpected error response: %v", body)
+	}
+}
+
+func TestAuthMiddlewareProtectsRouteGroup(t *testing.T) {
+	verifier := verifierFunc(func(_ context.Context, token string) (core.Profile, error) {
+		if token != "valid" {
+			return core.Profile{}, core.ErrInvalidToken
+		}
+		return core.Profile{UID: "verified-user"}, nil
+	})
+	router := gin.New()
+	api := router.Group("/api", middleware.Auth(verifier))
+	handlerCalls := 0
+	api.POST("/example", func(c *gin.Context) {
+		handlerCalls++
+		profile, ok := middleware.Profile(c)
+		if !ok || profile.UID != "verified-user" {
+			t.Fatal("handler did not receive the verified profile")
+		}
+		c.Status(http.StatusNoContent)
+	})
+	for _, tc := range []struct {
+		header string
+		status int
+	}{
+		{"Bearer valid", http.StatusNoContent},
+		{"", http.StatusUnauthorized},
+		{"Bearer invalid", http.StatusUnauthorized},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/api/example", nil)
+		req.Header.Set("Authorization", tc.header)
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, req)
+		if res.Code != tc.status {
+			t.Errorf("status = %d, want %d", res.Code, tc.status)
+		}
+	}
+	if handlerCalls != 1 {
+		t.Fatalf("handler called %d times; only the authenticated request should reach it", handlerCalls)
+	}
+}
+
+func TestHealthRemainsPublic(t *testing.T) {
+	verifier := verifierFunc(func(context.Context, string) (core.Profile, error) {
+		t.Fatal("health checks must not verify tokens")
+		return core.Profile{}, nil
+	})
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	req.Header.Set("Authorization", "Bearer invalid")
+	res := httptest.NewRecorder()
+	NewRouter(verifier, nil).ServeHTTP(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("health status = %d, want 200", res.Code)
+	}
+}
+
+func TestMeReportsMissingMiddleware(t *testing.T) {
+	router := gin.New()
+	router.GET("/api/me", users.Me)
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/api/me", nil))
+	if res.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500 for incorrectly configured route", res.Code)
 	}
 }
 

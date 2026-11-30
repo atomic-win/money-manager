@@ -9,10 +9,16 @@ firebase.json     Shared local Auth, Firestore, and Emulator UI configuration
 firestore.rules  Denies direct browser access to Firestore
 ```
 
-The backend is organized into `apis/` (Gin routes, HTTP handlers, and CORS),
+The backend is organized into `apis/` (Gin routes and HTTP handlers),
 `core/` (profile model and token-verification contract), and `infra/` (Firebase
 Admin SDK initialization and token verification). `main.go` wires these together
 and starts the HTTP server. `core` has no Gin or Firebase dependencies.
+
+Cross-cutting HTTP concerns live in `apis/middleware/`: CORS runs globally and
+handles preflight before authentication; auth runs on the protected `/api` group.
+Register all business API routes on that group so authentication is inherited.
+Handlers read the verified profile from the request context rather than parsing
+tokens themselves. `/healthz` remains public for readiness checks.
 
 Google login is required. **Test API connection** calls `GET /api/me` with a
 Firebase ID token; Go verifies it and returns `{ uid, email?, name? }` from its
