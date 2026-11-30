@@ -1,10 +1,11 @@
 import { createRootRoute, createRoute, createRouter, type RouterHistory } from '@tanstack/react-router'
 import App from './App'
+import { AuthGate } from './components/auth-gate'
 import { OverviewPage } from './pages/overview'
 import { ExpensesPage, ExpenseTypePage, ExpenseCategoryPage, ExpenseSubcategoryPage } from './pages/expenses'
 
 const rootRoute = createRootRoute({
-  component: App,
+  component: () => <AuthGate>{(uid) => <App userId={uid} />}</AuthGate>,
   notFoundComponent: () => <section className="p-8">Page not found. <a href="/" className="underline">Return to the summary</a>.</section>,
 })
 const indexRoute = createRoute({

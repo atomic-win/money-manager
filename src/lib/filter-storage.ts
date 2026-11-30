@@ -28,8 +28,8 @@ function isFilterSettings(value: unknown): value is FilterSettings {
     && (!emaEnabled || mode === 'month' || mode === 'year')
 }
 
-export function loadFilters(): FilterSettings | null {
-  const stored = localStorage.getItem(FILTER_STORAGE_KEY)
+export function loadFilters(uid: string): FilterSettings | null {
+  const stored = localStorage.getItem(`${FILTER_STORAGE_KEY}:${uid}`)
   if (stored === null) return null
   const value: unknown = JSON.parse(stored)
   if (!isRecord(value) || value.version !== 1) {
@@ -42,6 +42,6 @@ export function loadFilters(): FilterSettings | null {
   return filters
 }
 
-export function saveFilters(filters: FilterSettings): void {
-  localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify({ version: 1, filters }))
+export function saveFilters(uid: string, filters: FilterSettings): void {
+  localStorage.setItem(`${FILTER_STORAGE_KEY}:${uid}`, JSON.stringify({ version: 1, filters }))
 }

@@ -1,11 +1,14 @@
 import { expect, test } from '@playwright/test'
 import { testAccounts, testCategoryConfig, transaction, workbookFile } from '../src/test/workbook.ts'
+import { signIn } from './auth.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-21T12:00:00Z'))
   await page.route('**/src/config/expense-categories.json*', (route) => route.fulfill({
     contentType: 'application/javascript', body: `export default ${JSON.stringify(testCategoryConfig)}`,
   }))
+  await page.goto('/')
+  await signIn(page)
 })
 
 test('imports XLSX, validates accounts, replaces with XLS, and fits a mobile screen', async ({ page }) => {

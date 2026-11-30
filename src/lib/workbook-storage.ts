@@ -5,8 +5,8 @@ interface StoredWorkbook {
   content: ArrayBuffer
 }
 
-export function loadWorkbook(): StoredWorkbook | null {
-  const stored = localStorage.getItem(WORKBOOK_STORAGE_KEY)
+export function loadWorkbook(uid: string): StoredWorkbook | null {
+  const stored = localStorage.getItem(`${WORKBOOK_STORAGE_KEY}:${uid}`)
   if (stored === null) return null
   const value: unknown = JSON.parse(stored)
   if (typeof value !== 'object' || value === null
@@ -20,7 +20,7 @@ export function loadWorkbook(): StoredWorkbook | null {
   return { filename: value.filename, content }
 }
 
-export function saveWorkbook({ filename, content }: StoredWorkbook): void {
+export function saveWorkbook(uid: string, { filename, content }: StoredWorkbook): void {
   const bytes = new Uint8Array(content)
   let binary = ''
   // Chunk the conversion to avoid exceeding the function argument limit on larger files.
@@ -29,7 +29,7 @@ export function saveWorkbook({ filename, content }: StoredWorkbook): void {
   }
   const stored = JSON.stringify({ version: 1, filename, content: btoa(binary) })
   try {
-    localStorage.setItem(WORKBOOK_STORAGE_KEY, stored)
+    localStorage.setItem(`${WORKBOOK_STORAGE_KEY}:${uid}`, stored)
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === 'QuotaExceededError') {
       throw new Error('Browser storage is full or this workbook is too large to save. Free some space or upload a smaller export.', { cause })
@@ -38,6 +38,6 @@ export function saveWorkbook({ filename, content }: StoredWorkbook): void {
   }
 }
 
-export function clearWorkbook(): void {
-  localStorage.removeItem(WORKBOOK_STORAGE_KEY)
+export function clearWorkbook(uid: string): void {
+  localStorage.removeItem(`${WORKBOOK_STORAGE_KEY}:${uid}`)
 }

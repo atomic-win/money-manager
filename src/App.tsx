@@ -34,9 +34,9 @@ function currentCalendarMonth(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
-function restoreImport(): ImportState {
+function restoreImport(uid: string): ImportState {
   try {
-    const saved = loadWorkbook()
+    const saved = loadWorkbook(uid)
     return { imported: saved ? prepareImport(saved.content, saved.filename) : null, storageError: null }
   } catch (error) {
     const detail = error instanceof ImportError ? error.issues.join(' ') : errorMessage(error)
@@ -47,22 +47,22 @@ function restoreImport(): ImportState {
   }
 }
 
-function restoreFilters(defaults: FilterSettings): { settings: FilterSettings; hasSaved: boolean; error: string | null } {
+function restoreFilters(uid: string, defaults: FilterSettings): { settings: FilterSettings; hasSaved: boolean; error: string | null } {
   try {
-    const saved = loadFilters()
+    const saved = loadFilters(uid)
     return { settings: saved ?? defaults, hasSaved: saved !== null, error: null }
   } catch (error) {
     return { settings: defaults, hasSaved: false, error: `Could not restore filters: ${errorMessage(error)} Using defaults until you change the filters.` }
   }
 }
 
-function App() {
+function App({ userId }: { userId: string }) {
   const [currentMonth, setCurrentMonth] = useState(currentCalendarMonth)
   const currentYear = currentMonth.slice(0, 4)
-  const [{ imported, storageError }, setImportState] = useState(restoreImport)
+  const [{ imported, storageError }, setImportState] = useState(() => restoreImport(userId))
   const [issues, setIssues] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
-  const [filterState, setFilterState] = useState(() => restoreFilters({
+  const [filterState, setFilterState] = useState(() => restoreFilters(userId, {
     mode: 'year', month: imported?.lastDate.slice(0, 7) ?? '', year: currentYear,
     start: imported?.firstDate ?? '', end: imported?.lastDate ?? '', emaEnabled: false, decayRate: '0.2',
     dataStartDate: '',
@@ -83,7 +83,7 @@ function App() {
   function updateFilters(patch: Partial<FilterSettings>) {
     const next = { ...filterState.settings, ...patch }
     try {
-      saveFilters(next)
+      saveFilters(userId, next)
       setFilterState({ settings: next, hasSaved: true, error: null })
     } catch (error) {
       setFilterState((current) => ({ ...current, error: `Could not save filters: ${errorMessage(error)} Previous filters were retained. Check browser storage permissions or available space.` }))
@@ -112,7 +112,7 @@ function App() {
     try {
       const data = await file.arrayBuffer()
       const result = prepareImport(data, file.name)
-      saveWorkbook({ filename: file.name, content: data })
+      saveWorkbook(userId, { filename: file.name, content: data })
       const defaultMonth = currentCalendarMonth()
       setCurrentMonth(defaultMonth)
       setImportState({ imported: result, storageError: null })
@@ -130,7 +130,7 @@ function App() {
 
   function clearSavedData() {
     try {
-      clearWorkbook()
+      clearWorkbook(userId)
       const defaultMonth = currentCalendarMonth()
       setCurrentMonth(defaultMonth)
       setImportState({ imported: null, storageError: null })

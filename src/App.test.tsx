@@ -2,10 +2,18 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 import { createAppRouter } from './router'
 import { transaction, workbookFile } from '@/test/workbook'
-import { WORKBOOK_STORAGE_KEY } from '@/lib/workbook-storage'
-import { FILTER_STORAGE_KEY } from '@/lib/filter-storage'
+import { WORKBOOK_STORAGE_KEY as WORKBOOK_KEY } from '@/lib/workbook-storage'
+import { FILTER_STORAGE_KEY as FILTER_KEY } from '@/lib/filter-storage'
+
+const WORKBOOK_STORAGE_KEY = `${WORKBOOK_KEY}:test-user`
+const FILTER_STORAGE_KEY = `${FILTER_KEY}:test-user`
+
+vi.mock('@/components/auth-gate', () => ({
+  AuthGate: ({ children }: { children: (uid: string) => ReactNode }) => children('test-user'),
+}))
 
 let testRouter: ReturnType<typeof createAppRouter>
 
