@@ -14,6 +14,8 @@ playwright-report
 test-results
 *.local
 .firebase
+.vercel
+apps/api/bin
 
 # Editor directories and files
 .vscode/*

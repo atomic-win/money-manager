@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth'
 import { getFirebaseAuth, useAuthEmulator } from '@/lib/firebase'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { ApiCheck } from '@/components/api-check'
 
 export function AuthGate({ children }: { children: (uid: string) => ReactNode }) {
   const [initialization] = useState(() => {
@@ -68,6 +69,7 @@ export function AuthGate({ children }: { children: (uid: string) => ReactNode })
           </button>
         </div>
         {error && <Alert variant="destructive"><AlertTitle>Authentication error</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+        {user && <ApiCheck key={user.uid} user={user} />}
       </section>
       {user && <Fragment key={user.uid}>{children(user.uid)}</Fragment>}
     </>

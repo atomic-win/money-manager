@@ -1,46 +1,25 @@
 {
-  "name": "money-manager-visualizer",
-  "private": true,
+  "name": "money-manager",
   "version": "0.0.0",
+  "private": true,
   "type": "module",
+  "workspaces": ["apps/web"],
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "oxlint",
-    "preview": "vite preview",
-    "test": "vitest run",
-    "typecheck": "tsc -b",
-    "test:e2e": "firebase emulators:exec --only auth --project demo-money-manager \"playwright test\"",
-    "emulators": "firebase emulators:start --project demo-money-manager"
-  },
-  "dependencies": {
-    "@tailwindcss/vite": "^4.3.5",
-    "@tanstack/charts": "^1.5.0",
-    "@tanstack/react-router": "^1.170.46",
-    "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1",
-    "firebase": "^13.4.0",
-    "lucide-react": "^1.77.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "tailwind-merge": "^3.7.1",
-    "tailwindcss": "^4.3.5",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+    "dev": "npm run dev --workspace @money-manager/web --",
+    "dev:api": "cd apps/api && FIREBASE_PROJECT_ID=demo-money-manager FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173 go run .",
+    "emulators": "firebase emulators:start --project demo-money-manager",
+    "build": "npm run build:web && npm run build:api",
+    "build:web": "npm run build --workspace @money-manager/web",
+    "build:api": "cd apps/api && go build -o bin/server .",
+    "preview": "npm run preview --workspace @money-manager/web --",
+    "test": "npm run test:web && npm run test:api",
+    "test:web": "npm run test --workspace @money-manager/web --",
+    "test:api": "cd apps/api && go test ./...",
+    "test:e2e": "firebase emulators:exec --only auth --project demo-money-manager \"npm run test:e2e --workspace @money-manager/web\"",
+    "lint": "npm run lint --workspace @money-manager/web && cd apps/api && go vet ./...",
+    "typecheck": "npm run typecheck --workspace @money-manager/web"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
-    "@testing-library/jest-dom": "^8.0.0",
-    "@testing-library/react": "^16.3.3",
-    "@testing-library/user-event": "^14.6.13",
-    "@types/node": "^24.19.2",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.1.2",
-    "firebase-tools": "^15.37.0",
-    "jsdom": "^29.1.1",
-    "oxlint": "^1.90.0",
-    "typescript": "~7.0.2",
-    "vite": "^8.3.6",
-    "vitest": "^5.1.1"
+    "firebase-tools": "^15.37.0"
   }
 }

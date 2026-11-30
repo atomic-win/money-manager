@@ -1,0 +1,37 @@
+import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { ApiCheck } from './api-check'
+import { fetchProfile } from '@/lib/api'
+
+vi.mock('@/lib/api', () => ({ fetchProfile: vi.fn() }))
+
+beforeEach(() => vi.resetAllMocks())
+
+it('shows API errors and allows retrying with a verified profile', async () => {
+  const user = userEvent.setup()
+  const identity = { getIdToken: vi.fn() }
+  vi.mocked(fetchProfile).mockRejectedValueOnce(new Error('Network unavailable.'))
+  render(<ApiCheck user={identity} />)
+  await user.click(screen.getByRole('button', { name: 'Test API connection' }))
+  expect(screen.getByRole('alert')).toHaveTextContent('Network unavailable.')
+  vi.mocked(fetchProfile).mockResolvedValueOnce({ uid: 'alice', email: 'alice@example.com' })
+  await user.click(screen.getByRole('button', { name: 'Test API connection' }))
+  expect(screen.getByText('API verified user: alice (alice@example.com)')).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+it('aborts in-flight requests when the signed-in account component unmounts', async () => {
+  const user = userEvent.setup()
+  let complete: (profile: { uid: string }) => void = () => { throw new Error('No request started') }
+  vi.mocked(fetchProfile).mockImplementation(() => new Promise((resolve) => { complete = resolve }))
+  const { unmount } = render(<ApiCheck user={{ getIdToken: vi.fn() }} />)
+  await user.click(screen.getByRole('button', { name: 'Test API connection' }))
+  expect(screen.getByRole('button', { name: 'Calling API...' })).toBeDisabled()
+  const signal = vi.mocked(fetchProfile).mock.calls[0]?.[1]
+  expect(signal?.aborted).toBe(false)
+  unmount()
+  expect(signal?.aborted).toBe(true)
+  await act(async () => complete({ uid: 'old-account' }))
+  expect(screen.queryByText(/old-account/)).not.toBeInTheDocument()
+})

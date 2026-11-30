@@ -239,10 +239,10 @@ export function importXls(data: ArrayBuffer, config: AccountConfig, categoryConf
   }
 
   if (unlisted.size) {
-    issues.unshift(...[...unlisted].sort().map((name) => `Unlisted account: "${name}". Add it to src/config/accounts.json and upload again.`))
+    issues.unshift(...[...unlisted].sort().map((name) => `Unlisted account: "${name}". Add it to apps/web/src/config/accounts.json and upload again.`))
   }
   issues.push(...[...unlistedCategories].sort().map((category) =>
-    `Unlisted expense category: "${category}". Add it to src/config/expense-categories.json and upload again.`))
+    `Unlisted expense category: "${category}". Add it to apps/web/src/config/expense-categories.json and upload again.`))
   if (!transactions.length && !issues.length) issues.push('The spreadsheet contains no transactions.')
   if (issues.length) throw new ImportError(issues)
 

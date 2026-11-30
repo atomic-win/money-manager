@@ -276,12 +276,12 @@ function App({ userId }: { userId: string }) {
                 </p>
               </div>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Before importing, add your account names to <code className="break-all rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">src/config/accounts.json</code> under{' '}
+                Before importing, add your account names to <code className="break-all rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">apps/web/src/config/accounts.json</code> under{' '}
                 <code className="text-xs">investmentAccounts</code> or <code className="text-xs">defaultAccounts</code>.
                 Include transfer destinations too. Save the config, then upload your Excel file.
               </p>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                List each type's expense categories in <code className="break-all rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">src/config/expense-categories.json</code> under{' '}
+                List each type's expense categories in <code className="break-all rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">apps/web/src/config/expense-categories.json</code> under{' '}
                 <code className="text-xs">categoryTypes</code>. Each category must appear exactly once. Unlisted expense categories will be reported as errors.
               </p>
               <p role="status" className="break-words text-sm text-muted-foreground">

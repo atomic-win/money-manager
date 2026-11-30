@@ -91,7 +91,7 @@ test('the empty account config produces actionable errors', async ({ page }) => 
     buffer: Buffer.from(workbookFile([transaction('Amazon Pay', 'Income', 50)])),
   })
   await expect(page.getByRole('alert')).toContainText('Unlisted account: "Amazon Pay"')
-  await expect(page.getByRole('alert')).toContainText('src/config/accounts.json')
+  await expect(page.getByRole('alert')).toContainText('apps/web/src/config/accounts.json')
   await expect(page.getByLabel('Not imported')).toHaveCount(4)
 })
 

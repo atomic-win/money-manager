@@ -1,47 +1,80 @@
-# Money Manager Visualizer
+# Money Manager
 
-React/Vite dashboard with required Firebase Google sign-in. Workbooks and filters
-are still stored locally in the browser, separately for each Firebase UID. There
-is no Go API or Firestore data integration yet. Signing out unmounts the dashboard
-but preserves that account's saved data for its next login. Browser storage is not
-encrypted; account namespacing is not protection against someone with access to
-the browser's developer tools. Older anonymous data is left untouched and is not
-automatically assigned to an account; re-import your workbook after signing in.
+A monorepo with independently deployable web and Go apps:
 
-## Local Google login with the Auth emulator
+```text
+apps/web/         React + Vite dashboard and browser tests
+apps/api/         Go HTTP API with Firebase ID token verification
+firebase.json     Shared local Auth, Firestore, and Emulator UI configuration
+firestore.rules  Denies direct browser access to Firestore
+```
 
-1. Use Node.js 22+ and Java 21+, then install dependencies:
+Google login is required. **Test API connection** calls `GET /api/me` with a
+Firebase ID token; Go verifies it and returns `{ uid, email?, name? }` from its
+verified claims. Missing/invalid tokens receive HTTP 401. `GET /healthz` is public.
+The API does not read or write Firestore yet.
+
+Workbooks and filters remain in browser storage, separately for each Firebase UID.
+Signing out clears the displayed dashboard and API result, but preserves saved
+workbooks for the next login. Browser storage is not encrypted; namespacing does
+not prevent access through developer tools. Older anonymous workbooks are left
+untouched; re-import them after login. Editable account/category configuration is
+under `apps/web/src/config/`.
+
+## Local development
+
+Prerequisites: Node.js 22+, Go 1.26+, and Java 21+ (for Firestore).
+Run these commands from the repository root.
+
+1. Install dependencies and configure the web app:
 
    ```sh
    npm install
-   cp .env.example .env.local
+   cd apps/api && go mod download && cd ../..
+   cp apps/web/.env.example apps/web/.env.local
    ```
 
-2. Start all configured emulators (Auth, Firestore, and the Emulator UI) in one terminal:
+   Do not overwrite an existing `.env.local`. Environment files belong in
+   `apps/web`, not the repository root. Emulator mode defaults the API origin to
+   `http://127.0.0.1:8081`; `VITE_API_BASE_URL` can override it.
+
+2. Start all Firebase emulators:
 
    ```sh
    npm run emulators
    ```
 
-   This uses the demo project `demo-money-manager`. No real Firebase project,
-   Google OAuth configuration, or service-account credentials are needed.
+3. In another terminal, start Go with the local demo project and Auth emulator:
 
-3. Start the app in another terminal:
+   ```sh
+   npm run dev:api
+   ```
+
+4. In a third terminal, start the web app:
 
    ```sh
    npm run dev
    ```
 
-4. Open the Vite URL, click **Continue with Google**, choose **Add new account**,
-   enter a test email, and submit. The emulator popup simulates Google; it does
-   not ask for a real Google password. Allow the popup if your browser blocks it.
+5. Open `http://localhost:5173`, click **Continue with Google**, choose **Add new
+   account**, and enter a test email. Click **Test API connection** to display the
+   UID returned by Go. The Google login is simulated; no real Google password,
+   Firebase project, or service-account credentials are needed.
 
-5. View users at <http://127.0.0.1:4000/auth>. Reload to check session persistence;
-   sign out and use a different account to see its separate, empty dashboard.
+| Service | Local address |
+| --- | --- |
+| Web | `http://localhost:5173` |
+| Go API | `http://127.0.0.1:8081` |
+| Auth emulator | `127.0.0.1:9099` |
+| Firestore emulator | `127.0.0.1:8080` |
+| Emulator UI | `http://127.0.0.1:4000` |
 
-Auth listens on `127.0.0.1:9099` and the Emulator UI on `127.0.0.1:4000`.
-Run the browser on the same machine as the emulators. Emulator users are ephemeral
-unless you export/import them. To retain users between emulator runs:
+Use the same machine for the browser and emulators. The API allows web origins
+`http://localhost:5173` and `http://127.0.0.1:5173` in local development. If you
+change the web port, update `ALLOWED_ORIGINS` when starting Go.
+
+Emulator users are ephemeral by default. To preserve their UIDs (and therefore
+access to the same locally saved workbooks), use:
 
 ```sh
 npm run emulators -- --export-on-exit=.firebase/emulator-data
@@ -49,49 +82,96 @@ npm run emulators -- --export-on-exit=.firebase/emulator-data
 npm run emulators -- --import=.firebase/emulator-data --export-on-exit=.firebase/emulator-data
 ```
 
-Use Ctrl+C to shut down cleanly and export. Keeping emulator users preserves their
-UIDs, which lets the app find their existing local workbooks on later runs.
+Use Ctrl+C for a clean shutdown and export.
 
-## Firestore emulator (for the future Go backend)
+## Deploy to Vercel
 
-Firestore starts automatically with `npm run emulators`.
+Import the same GitHub repository as **two Vercel projects**. This repository adds
+the configuration; creating the projects, setting their environment variables,
+and deploying them are separate steps in Vercel. The Go runtime is currently Beta.
 
-Firestore listens on `127.0.0.1:8080`. The included rules deny direct client access
-because the intended data path is React -> Go -> Firestore. The frontend currently
-uses Auth only and makes no Firestore or backend API requests.
+| Setting | Web project | API project |
+| --- | --- | --- |
+| Root Directory | `apps/web` | `apps/api` |
+| Framework | Vite | Go |
+| Build command | `npm run build` | Default Go build |
+| Output directory | `dist` | Default |
 
-When the Go backend is added, configure its Admin/Firestore SDKs with project ID
-`demo-money-manager` and these environment variables (no URL scheme):
+Keep the repository-root npm lockfile/workspace available to the web build
+(enable **Include source files outside of the Root Directory** if needed).
+The Go project has its own `go.mod` and `go.sum`. Each app has a `vercel.json`;
+the web configuration rewrites SPA routes to `index.html`, and Go listens on
+Vercel's `PORT`. Builds and deployments are independent.
 
-```sh
-FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
-FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
+### API environment variables
+
+Set these on the **API project**, not the web project:
+
+| Variable | Value |
+| --- | --- |
+| `FIREBASE_PROJECT_ID` | Your real Firebase project ID |
+| `ALLOWED_ORIGINS` | Comma-separated exact web origins, e.g. `https://your-web.example.com` (no trailing slash) |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | Complete service-account JSON stored as a sensitive server environment variable, unless using Application Default Credentials |
+
+The Go SDK also supports Application Default Credentials when
+`FIREBASE_SERVICE_ACCOUNT_JSON` is absent. No credentials are required for the
+local Auth emulator. Do not commit credentials or prefix them with `VITE_`.
+Do not set `FIREBASE_AUTH_EMULATOR_HOST` or `FIRESTORE_EMULATOR_HOST` on Vercel.
+The API refuses startup on Vercel if the Auth emulator is configured.
+
+Choose an API region close to your future Firestore database in Vercel settings.
+The service is a request/response API; it does not depend on persistent processes,
+local files, or background goroutines.
+
+### Web environment variables
+
+Create a Firebase web app, enable Google in Authentication, and add your web
+domain to Authentication's authorized domains. Set these on the **web project**
+before building:
+
+```dotenv
+VITE_USE_FIREBASE_EMULATOR=false
+VITE_FIREBASE_API_KEY=your-web-api-key
+VITE_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=your-project-id
+VITE_FIREBASE_APP_ID=your-web-app-id
+VITE_API_BASE_URL=https://your-api.example.com
 ```
 
-React will obtain a fresh Firebase ID token using `getFirebaseAuth().currentUser`
-and `getIdToken()`, then send it as `Authorization: Bearer <token>` to Go. Go must
-verify it, derive the UID, and enforce ownership before using the server Firestore
-client, which bypasses Security Rules. Emulator environment variables and unsigned
-emulator tokens must never be used in production.
+Firebase web configuration is public. Production builds never use the emulator.
+`VITE_API_BASE_URL` is the API origin, not the `/api/me` endpoint. Redeploy the web
+app after changing build-time variables. Use `npm run dev:api` only for emulators;
+for real Firebase locally, set server variables yourself and run `go run .` inside
+`apps/api`.
 
-## Real Google sign-in
+For preview deployments, explicitly allow the intended preview web origins in
+both API CORS configuration and Firebase authorized domains. Do not allow all
+`*.vercel.app` origins. Point preview web builds at the intended API deployment;
+the two projects are not automatically paired. Vercel Deployment Protection on
+the API must also permit calls from the browser; an application bearer token does
+not bypass platform-level protection.
 
-Create a Firebase web app, enable Google in Authentication, and add your development
-and deployment domains to Authentication's authorized domains. In `.env.local`,
-set `VITE_USE_FIREBASE_EMULATOR=false` and fill in the four `VITE_FIREBASE_*` values
-from the web app's configuration. Restart Vite. Set the same four values in your
-deployment's build environment. Production builds never connect to the emulator.
-These web configuration values are public; never add service-account keys to Vite.
+### Firestore next step
+
+Firestore already starts with `npm run emulators`, but neither app uses it yet.
+When Go starts storing data, initialize its Firestore client with project ID
+`demo-money-manager` and `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080` locally. In
+production, grant the backend identity the required Firestore IAM permissions.
+The server SDK bypasses Firestore Security Rules, so use the verified UID to
+enforce ownership in every handler. Direct browser access remains denied.
 
 ## Checks
 
 ```sh
-npm test
-npm run lint
-npm run build
-npm run test:e2e
+npm test            # Web unit tests and Go tests
+npm run lint       # Web lint and go vet
+npm run build      # Web production build and Go binary
+npm run test:e2e    # Auth emulator + web + Go + Playwright
 ```
 
-The end-to-end command starts/stops its own Auth emulator and uses the real mock
-Google popup. Stop any manually running emulator first to avoid port conflicts.
-Playwright requires its Chromium browser (`npx playwright install chromium`).
+The end-to-end command starts/stops its own Auth emulator, web server (4177), and
+Go API (8181). Stop manually running Auth emulators first to avoid port conflicts.
+If Playwright's browser is missing, run `npx playwright install chromium`.
+Individual commands are `npm run test:web`, `npm run test:api`,
+`npm run build:web`, and `npm run build:api`. Go output is ignored at
+`apps/api/bin/server`; the Vercel Go build uses its own default output.

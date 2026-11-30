@@ -47,8 +47,8 @@ describe('fixed-format XLS import', () => {
       expect(error).toBeInstanceOf(ImportError)
       if (!(error instanceof ImportError)) throw error
       expect(error.issues).toEqual([
-        'Unlisted account: "Unknown Bank". Add it to src/config/accounts.json and upload again.',
-        'Unlisted account: "Unknown Investment". Add it to src/config/accounts.json and upload again.',
+        'Unlisted account: "Unknown Bank". Add it to apps/web/src/config/accounts.json and upload again.',
+        'Unlisted account: "Unknown Investment". Add it to apps/web/src/config/accounts.json and upload again.',
       ])
     }
   })
@@ -203,8 +203,8 @@ describe('fixed-format XLS import', () => {
     } catch (error) {
       if (!(error instanceof ImportError)) throw error
       expect(error.issues).toEqual([
-        'Unlisted expense category: "Dining". Add it to src/config/expense-categories.json and upload again.',
-        'Unlisted expense category: "Groceries". Add it to src/config/expense-categories.json and upload again.',
+        'Unlisted expense category: "Dining". Add it to apps/web/src/config/expense-categories.json and upload again.',
+        'Unlisted expense category: "Groceries". Add it to apps/web/src/config/expense-categories.json and upload again.',
       ])
     }
   })

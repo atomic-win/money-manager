@@ -84,7 +84,7 @@ function ExpenseBreakdown({ categoryType, category, subcategory }: ExpenseScope)
               : 'No expenses to chart. Upload a workbook with configured expense categories.'} />
           {isLeaf && <ExpenseTransactions categoryType={categoryType} category={category} subcategory={subcategory} />}
           <p className="mt-5 px-1 text-xs leading-relaxed text-muted-foreground">
-            Expense categories are grouped using src/config/expense-categories.json. Percentages use total income from all accounts,
+            Expense categories are grouped using apps/web/src/config/expense-categories.json. Percentages use total income from all accounts,
             not total expenses. The chart covers workbook history on or after the optional data start date; Year mode uses trailing 12-month sums or annualized EMA.
           </p>
         </>
