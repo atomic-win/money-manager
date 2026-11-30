@@ -4,7 +4,7 @@ A monorepo with independently deployable web and Go apps:
 
 ```text
 apps/web/         React + Vite dashboard and browser tests
-apps/api/         Go HTTP API with Firebase ID token verification
+apps/backend/     Go backend with Firebase ID token verification
 firebase.json     Shared local Auth, Firestore, and Emulator UI configuration
 firestore.rules  Denies direct browser access to Firestore
 ```
@@ -30,7 +30,7 @@ Run these commands from the repository root.
 
    ```sh
    npm install
-   cd apps/api && go mod download && cd ../..
+   cd apps/backend && go mod download && cd ../..
    cp apps/web/.env.example apps/web/.env.local
    ```
 
@@ -47,7 +47,7 @@ Run these commands from the repository root.
 3. In another terminal, start Go with the local demo project and Auth emulator:
 
    ```sh
-   npm run dev:api
+   npm run dev:backend
    ```
 
 4. In a third terminal, start the web app:
@@ -92,7 +92,7 @@ and deploying them are separate steps in Vercel. The Go runtime is currently Bet
 
 | Setting | Web project | API project |
 | --- | --- | --- |
-| Root Directory | `apps/web` | `apps/api` |
+| Root Directory | `apps/web` | `apps/backend` |
 | Framework | Vite | Go |
 | Build command | `npm run build` | Default Go build |
 | Output directory | `dist` | Default |
@@ -140,9 +140,9 @@ VITE_API_BASE_URL=https://your-api.example.com
 
 Firebase web configuration is public. Production builds never use the emulator.
 `VITE_API_BASE_URL` is the API origin, not the `/api/me` endpoint. Redeploy the web
-app after changing build-time variables. Use `npm run dev:api` only for emulators;
+app after changing build-time variables. Use `npm run dev:backend` only for emulators;
 for real Firebase locally, set server variables yourself and run `go run .` inside
-`apps/api`.
+`apps/backend`.
 
 For preview deployments, explicitly allow the intended preview web origins in
 both API CORS configuration and Firebase authorized domains. Do not allow all
@@ -172,6 +172,6 @@ npm run test:e2e    # Auth emulator + web + Go + Playwright
 The end-to-end command starts/stops its own Auth emulator, web server (4177), and
 Go API (8181). Stop manually running Auth emulators first to avoid port conflicts.
 If Playwright's browser is missing, run `npx playwright install chromium`.
-Individual commands are `npm run test:web`, `npm run test:api`,
-`npm run build:web`, and `npm run build:api`. Go output is ignored at
-`apps/api/bin/server`; the Vercel Go build uses its own default output.
+Individual commands are `npm run test:web`, `npm run test:backend`,
+`npm run build:web`, and `npm run build:backend`. Go output is ignored at
+`apps/backend/bin/server`; the Vercel Go build uses its own default output.

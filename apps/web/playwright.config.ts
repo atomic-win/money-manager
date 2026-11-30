@@ -12,7 +12,7 @@ export default defineConfig({
     },
     {
       command: 'go run .',
-      cwd: '../api',
+      cwd: '../backend',
       env: {
         PORT: '8181',
         FIREBASE_PROJECT_ID: 'demo-money-manager',

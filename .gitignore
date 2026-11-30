@@ -15,7 +15,7 @@ test-results
 *.local
 .firebase
 .vercel
-apps/api/bin
+apps/backend/bin
 
 # Editor directories and files
 .vscode/*

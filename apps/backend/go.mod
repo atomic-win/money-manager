@@ -1,4 +1,4 @@
-module github.com/atomic-win/money-manager/apps/api
+module github.com/atomic-win/money-manager/apps/backend
 
 go 1.26.0
 
