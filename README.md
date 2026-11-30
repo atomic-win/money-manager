@@ -4,10 +4,15 @@ A monorepo with independently deployable web and Go apps:
 
 ```text
 apps/web/         React + Vite dashboard and browser tests
-apps/backend/     Go backend with Firebase ID token verification
+apps/backend/     Gin backend with Firebase ID token verification
 firebase.json     Shared local Auth, Firestore, and Emulator UI configuration
 firestore.rules  Denies direct browser access to Firestore
 ```
+
+The backend is organized into `apis/` (Gin routes, HTTP handlers, and CORS),
+`core/` (profile model and token-verification contract), and `infra/` (Firebase
+Admin SDK initialization and token verification). `main.go` wires these together
+and starts the HTTP server. `core` has no Gin or Firebase dependencies.
 
 Google login is required. **Test API connection** calls `GET /api/me` with a
 Firebase ID token; Go verifies it and returns `{ uid, email?, name? }` from its

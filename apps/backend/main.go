@@ -8,8 +8,9 @@ import (
 	"os"
 	"time"
 
-	firebase "firebase.google.com/go/v4"
-	"google.golang.org/api/option"
+	"github.com/atomic-win/money-manager/apps/backend/apis"
+	"github.com/atomic-win/money-manager/apps/backend/infra"
+	"github.com/gin-gonic/gin"
 )
 
 func run() error {
@@ -20,19 +21,11 @@ func run() error {
 	if os.Getenv("VERCEL") == "1" && os.Getenv("FIREBASE_AUTH_EMULATOR_HOST") != "" {
 		return errors.New("the Auth emulator must not be configured on Vercel")
 	}
-	origins, err := parseOrigins(os.Getenv("ALLOWED_ORIGINS"))
+	origins, err := apis.ParseOrigins(os.Getenv("ALLOWED_ORIGINS"))
 	if err != nil {
 		return err
 	}
-	var options []option.ClientOption
-	if credentials := os.Getenv("FIREBASE_SERVICE_ACCOUNT_JSON"); credentials != "" {
-		options = append(options, option.WithCredentialsJSON([]byte(credentials)))
-	}
-	app, err := firebase.NewApp(context.Background(), &firebase.Config{ProjectID: projectID}, options...)
-	if err != nil {
-		return err
-	}
-	authClient, err := app.Auth(context.Background())
+	authClient, err := infra.NewFirebaseAuth(context.Background(), projectID, os.Getenv("FIREBASE_SERVICE_ACCOUNT_JSON"))
 	if err != nil {
 		return err
 	}
@@ -40,9 +33,10 @@ func run() error {
 	if port == "" {
 		port = "8081"
 	}
+	gin.SetMode(gin.ReleaseMode)
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           newHandler(authClient, origins),
+		Handler:           apis.NewRouter(authClient, origins),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
