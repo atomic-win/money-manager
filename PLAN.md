@@ -11,6 +11,7 @@ dashboard, Firebase login, and Firestore-backed current-user endpoint are implem
 - `apps/backend`: Gin HTTP routes, Firebase ID-token verification, and Firestore user-profile storage.
 - `GET /api/users/me` returns string fields `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale`. The ID is the Firebase UID, not a separate UUID.
 - Profiles live at `users/{uid}`. Missing documents are created with verified email/name and `USD` / `en-US`; existing profiles are preserved.
+- `PATCH /api/users/me` updates optional currency (`USD`, `INR`) and locale (`en-US`, `en-IN`) enums without changing omitted fields. Success is 204; invalid/empty updates are 400; missing profiles are 404 and are never created by PATCH.
 - Workbook amounts remain INR-based. Profile preferences do not currently change workbook calculations or formatting.
 - Shared Auth/Firestore emulators support local development. Web and backend have separate Vercel projects and configuration.
 
@@ -21,6 +22,7 @@ dashboard, Firebase login, and Firestore-backed current-user endpoint are implem
 - [x] Separate the Go API into HTTP, core, and infrastructure layers.
 - [x] Replace `/api/me` with `/api/users/me` and update frontend consumers.
 - [x] Persist user profiles in Firestore with concurrency-safe automatic creation.
+- [x] Add enum-validated preference PATCH updates for existing profiles and align the web profile contract.
 - [x] Provide human-focused READMEs, project-specific AGENTS instructions, and plans at root/app levels, with portable workflows in root `.agents/skills/`.
 
 ## App plans

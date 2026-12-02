@@ -40,6 +40,9 @@ Firebase ID token; Go verifies it and returns
 `id` is the Firebase UID. Profiles are stored in Firestore at `users/{uid}`.
 A missing profile is created from verified email/name claims with `USD` and
 `en-US` preferences; existing profiles are returned without being overwritten.
+`PATCH /api/users/me` optionally updates currency (`USD`, `INR`) and/or locale
+(`en-US`, `en-IN`), returning 204. Invalid/empty updates return 400; missing profiles
+return 404 and are not created by PATCH. See the [API guide](apps/backend/README.md#update-preferences).
 Missing/invalid tokens receive HTTP 401; profile-storage failures receive HTTP 503.
 `GET /healthz` is public. The former `/api/me` route is no longer available.
 
@@ -184,7 +187,7 @@ not bypass platform-level protection.
 Firestore starts with `npm run emulators`. `npm run dev:backend` connects the Go
 user store using project ID `demo-money-manager` and
 `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080`. In production, create the default Firestore
-database and grant the backend identity permission to read and create user documents.
+database and grant the backend identity permission to read, create, and update user documents.
 The server SDK bypasses Firestore Security Rules, so use the verified UID to
 enforce ownership in every handler. Direct browser access remains denied.
 

@@ -54,7 +54,8 @@ npx firebase emulators:exec --only firestore --project demo-money-manager "npm r
 }
 ```
 
-All fields are strings and are always included. `id` comes from the verified
+All fields are strings and are always included. Currency is an enum (`USD`, `INR`),
+and locale is an enum (`en-US`, `en-IN`). `id` comes from the verified
 Firebase UID. The document path is `users/{uid}`; the document stores the other
 four fields, not a separate ID. Missing documents are created in a Firestore
 transaction using verified email/name and default preferences. Existing documents
@@ -64,7 +65,27 @@ Absent email/name claims initialize empty strings.
 Missing/invalid credentials return 401. Authentication service failures and profile
 storage failures return 503 with generic client messages and server-side logs.
 Authenticated route responses use `Cache-Control: no-store`. The former `/api/me`
-route is removed. No profile-update endpoint is currently implemented.
+route is removed.
+
+### Update preferences
+
+`PATCH /api/users/me` uses the same bearer authentication and accepts a JSON body
+with one or both preference fields:
+
+```json
+{
+  "preferredCurrency": "INR",
+  "preferredLocale": "en-IN"
+}
+```
+
+Success returns **204 No Content**. Omitted fields and all other profile data stay
+unchanged. Values are case-sensitive; empty updates, nulls, unsupported values,
+unknown fields, and malformed JSON return **400 Bad Request**. A missing Firestore
+profile returns **404 Not Found**; PATCH never creates it. GET retains its
+auto-create behavior. Updates are atomic, so concurrent changes to different
+preferences do not overwrite each other. Browser preflight permits `PATCH` and
+the `Authorization` and `Content-Type` headers.
 
 ## Configuration and deployment
 
@@ -74,7 +95,7 @@ route is removed. No profile-update endpoint is currently implemented.
 `FIRESTORE_EMULATOR_HOST`; neither is allowed on Vercel.
 
 Create the default Firestore database and grant the backend identity the required
-read/create permissions. The Admin SDK bypasses browser security rules, so all
+read/create/update permissions. The Admin SDK bypasses browser security rules, so all
 user access must use the authenticated UID. Root Firestore rules deny direct
 browser access. See the root [deployment guide](../../README.md#deploy-to-vercel)
 for the separate API project and environment variables.

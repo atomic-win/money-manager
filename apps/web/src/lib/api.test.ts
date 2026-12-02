@@ -45,6 +45,8 @@ it.each([
   { ...profile, name: null },
   { ...profile, preferredCurrency: undefined },
   { ...profile, preferredLocale: 123 },
+  { ...profile, preferredCurrency: 'EUR' },
+  { ...profile, preferredLocale: 'fr-FR' },
   { uid: 'alice', email: 'alice@example.com', name: 'Alice' },
   { message: 'not a profile' },
 ])('rejects malformed profiles: %j', async (body) => {
@@ -57,4 +59,10 @@ it('fails before sending a token if the production API origin is missing', async
   await expect(fetchProfile(user, new AbortController().signal)).rejects.toThrow('VITE_API_BASE_URL')
   expect(user.getIdToken).not.toHaveBeenCalled()
   expect(fetchMock).not.toHaveBeenCalled()
+})
+
+it('accepts supported Indian currency and locale preferences', async () => {
+  const updated = { ...profile, preferredCurrency: 'INR', preferredLocale: 'en-IN' }
+  fetchMock.mockResolvedValue(Response.json(updated))
+  expect(await fetchProfile(user, new AbortController().signal)).toEqual(updated)
 })

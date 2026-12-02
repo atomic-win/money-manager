@@ -51,6 +51,7 @@ and 8181. Do not run emulator-managed commands while those emulator ports are in
 - Workbooks and filters persist in localStorage separately for each Firebase UID. Signing out clears the displayed account state, not its saved workbook.
 - Edit `src/config/accounts.json` and `src/config/expense-categories.json` to match the export. Unknown accounts/categories cause explicit import errors.
 - Workbook calculations use INR amounts and integer paise. The profile's preferred currency/locale do not currently alter these calculations or the displayed currency.
+- Profiles support currencies `USD` / `INR` and locales `en-US` / `en-IN`. Preferences can be changed through the [PATCH API](../backend/README.md#update-preferences); the web app does not yet include a preference editor.
 - Date filters, EMA, cutoff handling, transfer calculations, and drill-down requirements are specified in [PLAN.md](PLAN.md).
 
 ## Further reading

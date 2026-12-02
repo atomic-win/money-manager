@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/atomic-win/money-manager/apps/backend/apis/middleware"
@@ -21,10 +22,17 @@ func (f verifierFunc) VerifyIDToken(ctx context.Context, token string) (core.Pro
 	return f(ctx, token)
 }
 
-type userStoreFunc func(context.Context, core.Profile) (core.User, error)
+type userStoreStub struct {
+	getOrCreate       func(context.Context, core.Profile) (core.User, error)
+	updatePreferences func(context.Context, core.Profile, core.UserPreferences) error
+}
 
-func (f userStoreFunc) GetOrCreate(ctx context.Context, profile core.Profile) (core.User, error) {
-	return f(ctx, profile)
+func (s userStoreStub) GetOrCreate(ctx context.Context, profile core.Profile) (core.User, error) {
+	return s.getOrCreate(ctx, profile)
+}
+
+func (s userStoreStub) UpdatePreferences(ctx context.Context, profile core.Profile, preferences core.UserPreferences) error {
+	return s.updatePreferences(ctx, profile, preferences)
 }
 
 func TestMeRequiresVerifiedIdentity(t *testing.T) {
@@ -50,16 +58,16 @@ func TestMeRequiresVerifiedIdentity(t *testing.T) {
 				return core.Profile{UID: "verified-user", Email: "alice@example.com", Name: "Alice"}, nil
 			})
 
-			want := core.User{ID: "verified-user", Email: "alice@example.com", Name: "Saved Alice", PreferredCurrency: "EUR", PreferredLocale: "fr-FR"}
+			want := core.User{ID: "verified-user", Email: "alice@example.com", Name: "Saved Alice", PreferredCurrency: core.CurrencyINR, PreferredLocale: core.LocaleENIN}
 			calls := 0
-			store := userStoreFunc(func(_ context.Context, profile core.Profile) (core.User, error) {
+			store := userStoreStub{getOrCreate: func(_ context.Context, profile core.Profile) (core.User, error) {
 				calls++
 				if tc.status != http.StatusOK || profile != (core.Profile{UID: "verified-user", Email: "alice@example.com", Name: "Alice"}) {
 					t.Fatalf("unexpected store access: %+v", profile)
 				}
 
 				return want, nil
-			})
+			}}
 
 			req := httptest.NewRequest(http.MethodGet, "/api/users/me?uid=someone-else", nil)
 			req.Header.Set("Authorization", tc.header)
@@ -81,7 +89,7 @@ func TestMeRequiresVerifiedIdentity(t *testing.T) {
 
 				if calls != 1 || !reflect.DeepEqual(got, map[string]string{
 					"id": want.ID, "email": want.Email, "name": want.Name,
-					"preferredCurrency": want.PreferredCurrency, "preferredLocale": want.PreferredLocale,
+					"preferredCurrency": string(want.PreferredCurrency), "preferredLocale": string(want.PreferredLocale),
 				}) {
 					t.Fatalf("unexpected profile: %+v", got)
 				}
@@ -112,8 +120,8 @@ func TestCORS(t *testing.T) {
 
 			req := httptest.NewRequest(tc.method, "/api/users/me", nil)
 			req.Header.Set("Origin", tc.origin)
-			req.Header.Set("Access-Control-Request-Method", "GET")
-			req.Header.Set("Access-Control-Request-Headers", "authorization")
+			req.Header.Set("Access-Control-Request-Method", "PATCH")
+			req.Header.Set("Access-Control-Request-Headers", "authorization,content-type")
 			res := httptest.NewRecorder()
 			NewRouter(verifier, nil, []string{"https://web.example.com"}).ServeHTTP(res, req)
 
@@ -128,8 +136,11 @@ func TestCORS(t *testing.T) {
 			if tc.status != http.StatusForbidden && allowed != tc.origin {
 				t.Fatal("missing exact allowed origin")
 			}
-			if tc.status == http.StatusNoContent && res.Header().Get("Access-Control-Allow-Headers") != "Authorization" {
-				t.Fatal("preflight must permit the bearer header")
+			if tc.status == http.StatusNoContent {
+				if res.Header().Get("Access-Control-Allow-Headers") != "Authorization, Content-Type" ||
+					res.Header().Get("Access-Control-Allow-Methods") != "GET, PATCH, OPTIONS" {
+					t.Fatal("preflight must permit authenticated JSON PATCH requests")
+				}
 			}
 		})
 	}
@@ -252,9 +263,9 @@ func TestGinRouteCompatibility(t *testing.T) {
 	verifier := verifierFunc(func(context.Context, string) (core.Profile, error) {
 		return core.Profile{UID: "verified-user"}, nil
 	})
-	store := userStoreFunc(func(_ context.Context, profile core.Profile) (core.User, error) {
+	store := userStoreStub{getOrCreate: func(_ context.Context, profile core.Profile) (core.User, error) {
 		return core.User{ID: profile.UID}, nil
-	})
+	}}
 	router := NewRouter(verifier, store, nil)
 
 	for _, tc := range []struct {
@@ -283,9 +294,9 @@ func TestMeReportsStoreFailure(t *testing.T) {
 	verifier := verifierFunc(func(context.Context, string) (core.Profile, error) {
 		return core.Profile{UID: "verified-user"}, nil
 	})
-	store := userStoreFunc(func(context.Context, core.Profile) (core.User, error) {
+	store := userStoreStub{getOrCreate: func(context.Context, core.Profile) (core.User, error) {
 		return core.User{}, fmt.Errorf("private database details")
-	})
+	}}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/users/me", nil)
 	req.Header.Set("Authorization", "Bearer valid")
@@ -294,5 +305,100 @@ func TestMeReportsStoreFailure(t *testing.T) {
 
 	if res.Code != http.StatusServiceUnavailable || res.Body.String() != `{"error":"User profile is temporarily unavailable."}` {
 		t.Fatalf("unexpected response: %d %s", res.Code, res.Body)
+	}
+}
+
+func TestPatchPreferences(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		body        string
+		header      string
+		status      int
+		preferences core.UserPreferences
+	}{
+		{"currency only", `{"preferredCurrency":"INR"}`, "Bearer valid", 204, core.UserPreferences{PreferredCurrency: core.CurrencyINR}},
+		{"locale only", `{"preferredLocale":"en-IN"}`, "Bearer valid", 204, core.UserPreferences{PreferredLocale: core.LocaleENIN}},
+		{"both defaults", `{"preferredCurrency":"USD","preferredLocale":"en-US"}`, "Bearer valid", 204, core.UserPreferences{PreferredCurrency: core.CurrencyUSD, PreferredLocale: core.LocaleENUS}},
+		{"empty update", `{}`, "Bearer valid", 400, core.UserPreferences{}},
+		{"no body", ``, "Bearer valid", 400, core.UserPreferences{}},
+		{"null body", `null`, "Bearer valid", 400, core.UserPreferences{}},
+		{"array", `[]`, "Bearer valid", 400, core.UserPreferences{}},
+		{"unsupported currency", `{"preferredCurrency":"EUR"}`, "Bearer valid", 400, core.UserPreferences{}},
+		{"lowercase currency", `{"preferredCurrency":"usd"}`, "Bearer valid", 400, core.UserPreferences{}},
+		{"empty currency", `{"preferredCurrency":""}`, "Bearer valid", 400, core.UserPreferences{}},
+		{"null currency with valid locale", `{"preferredCurrency":null,"preferredLocale":"en-IN"}`, "Bearer valid", 400, core.UserPreferences{}},
+		{"numeric currency", `{"preferredCurrency":1}`, "Bearer valid", 400, core.UserPreferences{}},
+		{"unsupported locale with valid currency", `{"preferredCurrency":"INR","preferredLocale":"fr-FR"}`, "Bearer valid", 400, core.UserPreferences{}},
+		{"wrong locale case", `{"preferredLocale":"en-us"}`, "Bearer valid", 400, core.UserPreferences{}},
+		{"empty locale", `{"preferredLocale":""}`, "Bearer valid", 400, core.UserPreferences{}},
+		{"null locale with valid currency", `{"preferredCurrency":"INR","preferredLocale":null}`, "Bearer valid", 400, core.UserPreferences{}},
+		{"numeric locale", `{"preferredLocale":1}`, "Bearer valid", 400, core.UserPreferences{}},
+		{"identity update", `{"preferredCurrency":"INR","email":"other@example.com"}`, "Bearer valid", 400, core.UserPreferences{}},
+		{"invalid JSON", `{"preferredCurrency":`, "Bearer valid", 400, core.UserPreferences{}},
+		{"second object", `{"preferredCurrency":"INR"} {}`, "Bearer valid", 400, core.UserPreferences{}},
+		{"trailing garbage", `{"preferredCurrency":"INR"} invalid`, "Bearer valid", 400, core.UserPreferences{}},
+		{"missing token", `{"preferredCurrency":"INR"}`, "", 401, core.UserPreferences{}},
+		{"invalid token", `{"preferredCurrency":"INR"}`, "Bearer invalid", 401, core.UserPreferences{}},
+		{"missing profile", `{"preferredCurrency":"INR"}`, "Bearer valid", 404, core.UserPreferences{PreferredCurrency: core.CurrencyINR}},
+		{"store failure", `{"preferredCurrency":"INR"}`, "Bearer valid", 503, core.UserPreferences{PreferredCurrency: core.CurrencyINR}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			identity := core.Profile{UID: "verified-user", Email: "alice@example.com", Name: "Alice"}
+			verifier := verifierFunc(func(_ context.Context, token string) (core.Profile, error) {
+				if token != "valid" {
+					return core.Profile{}, core.ErrInvalidToken
+				}
+
+				return identity, nil
+			})
+			calls := 0
+			store := userStoreStub{updatePreferences: func(_ context.Context, profile core.Profile, preferences core.UserPreferences) error {
+				calls++
+				if profile != identity || preferences != tc.preferences {
+					t.Fatalf("unexpected update: identity=%+v preferences=%+v", profile, preferences)
+				}
+				if tc.status == http.StatusServiceUnavailable {
+					return fmt.Errorf("private database details")
+				}
+				if tc.status == http.StatusNotFound {
+					return fmt.Errorf("update failed: %w", core.ErrUserNotFound)
+				}
+
+				return nil
+			}}
+
+			req := httptest.NewRequest(http.MethodPatch, "/api/users/me?uid=someone-else", strings.NewReader(tc.body))
+			req.Header.Set("Authorization", tc.header)
+			req.Header.Set("Content-Type", "application/json")
+			res := httptest.NewRecorder()
+			NewRouter(verifier, store, nil).ServeHTTP(res, req)
+
+			if res.Code != tc.status {
+				t.Fatalf("status = %d, want %d: %s", res.Code, tc.status, res.Body)
+			}
+			if res.Header().Get("Cache-Control") != "no-store" {
+				t.Fatal("preference responses must not be cached")
+			}
+
+			wantCalls := 0
+			if tc.status == http.StatusNoContent || tc.status == http.StatusServiceUnavailable || tc.status == http.StatusNotFound {
+				wantCalls = 1
+			}
+			if calls != wantCalls {
+				t.Fatalf("store calls = %d, want %d", calls, wantCalls)
+			}
+			if tc.status == http.StatusNoContent && res.Body.Len() != 0 {
+				t.Fatal("204 response must have no body")
+			}
+			if tc.status >= 400 {
+				var body map[string]string
+				if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil || body["error"] == "" {
+					t.Fatalf("expected explicit error response: %s", res.Body)
+				}
+				if strings.Contains(res.Body.String(), "private database details") {
+					t.Fatal("response leaked internal store error")
+				}
+			}
+		})
 	}
 }

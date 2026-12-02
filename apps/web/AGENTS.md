@@ -10,6 +10,7 @@ the [PLAN](PLAN.md) holds detailed workbook and UI requirements.
 - Preserve integer-paise arithmetic, calendar dates without timezone shifts, inclusive cutoffs, transfer accounting, and duplicate transactions. Reuse monthly/EMA helpers; round only for display.
 - Keep account/category configuration user-maintained. Preserve account-scoped storage and the last successful workbook on failures; never silently drop invalid rows.
 - Browser Firebase usage is authentication-only; Firestore profiles belong to the backend. Keep `src/lib/api.ts` types/validation and consumer mocks aligned with the API. Auth uses `uid`; the API uses `id`.
+- Profile preference types and runtime validation accept only `USD` / `INR` and `en-US` / `en-IN`. The API supports preference PATCH updates, but there is no preference editor UI yet.
 - Preserve accessible names, keyboard navigation, responsive layout, and existing chart/filter semantics.
 
 ## Validation

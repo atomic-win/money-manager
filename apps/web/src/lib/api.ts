@@ -1,19 +1,22 @@
 import type { User } from 'firebase/auth'
 import { useAuthEmulator } from './firebase'
 
+export type Currency = 'USD' | 'INR'
+export type Locale = 'en-US' | 'en-IN'
+
 export interface Profile {
   id: string
   email: string
   name: string
-  preferredCurrency: string
-  preferredLocale: string
+  preferredCurrency: Currency
+  preferredLocale: Locale
 }
 
 function isProfile(data: unknown): data is Profile {
   return typeof data === 'object' && data !== null && 'id' in data && typeof data.id === 'string' && data.id !== ''
     && 'email' in data && typeof data.email === 'string' && 'name' in data && typeof data.name === 'string'
-    && 'preferredCurrency' in data && typeof data.preferredCurrency === 'string'
-    && 'preferredLocale' in data && typeof data.preferredLocale === 'string'
+    && 'preferredCurrency' in data && (data.preferredCurrency === 'USD' || data.preferredCurrency === 'INR')
+    && 'preferredLocale' in data && (data.preferredLocale === 'en-US' || data.preferredLocale === 'en-IN')
 }
 
 export async function fetchProfile(user: Pick<User, 'getIdToken'>, signal: AbortSignal): Promise<Profile> {

@@ -11,6 +11,7 @@ the [PLAN](PLAN.md) holds agreed endpoint and persistence behavior.
 - Register business routes on authenticated `/api`. Keep health public and CORS preflight before auth. Only `/healthz` supports `HEAD`, not normal APIs.
 - Use `middleware.Profile` for document ownership, never a query/body UID. Pass request contexts to storage and preserve Firestore transaction retries.
 - `GET /api/users/me` returns string `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale`. IDs are Firebase UIDs; documents are `users/{uid}`. New profiles use verified email/name and `USD` / `en-US`; never overwrite existing profiles during creation.
+- `PATCH /api/users/me` updates only supplied preferences and returns 204. Use `core.Currency` (`USD`, `INR`) and `core.Locale` (`en-US`, `en-IN`) enums. Reject empty/invalid updates with 400; return 404 for missing documents without creating them. Preserve omitted fields and unrelated data with atomic field updates.
 - Keep JSON/Firestore tags and frontend contracts aligned. Preserve no-store headers, existing authentication/CORS behavior, and generic client errors with internal server logging.
 - Reuse existing environment configuration and Firebase initialization. Never enable Auth or Firestore emulators on Vercel.
 

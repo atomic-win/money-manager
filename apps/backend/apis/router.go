@@ -23,6 +23,7 @@ func NewRouter(verifier core.TokenVerifier, store core.UserStore, origins []stri
 
 	api := router.Group("/api", middleware.Auth(verifier))
 	api.GET("/users/me", users.Me(store))
+	api.PATCH("/users/me", users.UpdatePreferences(store))
 
 	return router
 }

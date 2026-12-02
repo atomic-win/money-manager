@@ -53,3 +53,33 @@ test('the Go API rejects requests without a valid Firebase ID token', async ({ r
   })
   expect(invalid.status()).toBe(401)
 })
+
+test('updates preferences through authenticated cross-origin PATCH requests', async ({ page }) => {
+  await page.goto('/')
+  await signIn(page, `preferences-${crypto.randomUUID()}@example.com`)
+  const profileResponse = page.waitForResponse('http://127.0.0.1:8181/api/users/me')
+  await page.getByRole('button', { name: 'Test API connection' }).click()
+  const response = await profileResponse
+  const original = await response.json()
+  const authorization = await response.request().headerValue('authorization')
+  if (!authorization) throw new Error('Expected authenticated profile request')
+
+  const result = await page.evaluate(async (token) => {
+    const endpoint = 'http://127.0.0.1:8181/api/users/me'
+    const updates = []
+    for (const preferences of [{ preferredCurrency: 'INR' }, { preferredLocale: 'en-IN' }]) {
+      const response = await fetch(endpoint, {
+        method: 'PATCH',
+        headers: { Authorization: token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(preferences),
+      })
+      updates.push({ status: response.status, body: await response.text() })
+    }
+    const profile = await fetch(endpoint, { headers: { Authorization: token } })
+    return { updates, status: profile.status, profile: await profile.json() }
+  }, authorization)
+
+  expect(result.updates).toEqual([{ status: 204, body: '' }, { status: 204, body: '' }])
+  expect(result.status).toBe(200)
+  expect(result.profile).toEqual({ ...original, preferredCurrency: 'INR', preferredLocale: 'en-IN' })
+})

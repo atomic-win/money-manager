@@ -41,7 +41,7 @@ func (s *FirestoreUsers) GetOrCreate(ctx context.Context, profile core.Profile) 
 		if status.Code(err) == codes.NotFound {
 			user = core.User{
 				ID: profile.UID, Email: profile.Email, Name: profile.Name,
-				PreferredCurrency: "USD", PreferredLocale: "en-US",
+				PreferredCurrency: core.CurrencyUSD, PreferredLocale: core.LocaleENUS,
 			}
 
 			return tx.Create(ref, user)
@@ -59,4 +59,24 @@ func (s *FirestoreUsers) GetOrCreate(ctx context.Context, profile core.Profile) 
 	}
 
 	return user, nil
+}
+
+func (s *FirestoreUsers) UpdatePreferences(ctx context.Context, profile core.Profile, preferences core.UserPreferences) error {
+	var updates []firestore.Update
+	if preferences.PreferredCurrency != "" {
+		updates = append(updates, firestore.Update{Path: "preferredCurrency", Value: preferences.PreferredCurrency})
+	}
+	if preferences.PreferredLocale != "" {
+		updates = append(updates, firestore.Update{Path: "preferredLocale", Value: preferences.PreferredLocale})
+	}
+
+	_, err := s.client.Collection("users").Doc(profile.UID).Update(ctx, updates)
+	if status.Code(err) == codes.NotFound {
+		return core.ErrUserNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("update user preferences: %w", err)
+	}
+
+	return nil
 }

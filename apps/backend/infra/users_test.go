@@ -2,6 +2,7 @@ package infra
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -10,6 +11,8 @@ import (
 
 	"cloud.google.com/go/firestore"
 	"github.com/atomic-win/money-manager/apps/backend/core"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func TestFirestoreUsers(t *testing.T) {
@@ -69,7 +72,7 @@ func TestFirestoreUsers(t *testing.T) {
 		}
 
 		want.Email, want.Name = "saved@example.com", "Saved Alice"
-		want.PreferredCurrency, want.PreferredLocale = "EUR", "fr-FR"
+		want.PreferredCurrency, want.PreferredLocale = core.CurrencyINR, core.LocaleENIN
 		if _, err := ref.Set(ctx, want); err != nil {
 			t.Fatal(err)
 		}
@@ -142,6 +145,96 @@ func TestFirestoreUsers(t *testing.T) {
 
 		if _, err := store.GetOrCreate(ctx, profile); err == nil {
 			t.Fatal("expected canceled request to fail")
+		}
+		if err := store.UpdatePreferences(ctx, profile, core.UserPreferences{PreferredCurrency: core.CurrencyINR}); err == nil {
+			t.Fatal("expected canceled update to fail")
+		}
+	})
+
+	t.Run("updates only supplied preferences", func(t *testing.T) {
+		profile, ref := newProfile(t)
+		want := core.User{ID: profile.UID, Email: "saved@example.com", Name: "Saved Alice", PreferredCurrency: core.CurrencyUSD, PreferredLocale: core.LocaleENUS}
+		if _, err := ref.Set(ctx, map[string]any{
+			"email": want.Email, "name": want.Name, "preferredCurrency": want.PreferredCurrency,
+			"preferredLocale": want.PreferredLocale, "extra": "preserve me",
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		for _, preferences := range []core.UserPreferences{
+			{PreferredCurrency: core.CurrencyINR},
+			{PreferredLocale: core.LocaleENIN},
+			{PreferredCurrency: core.CurrencyUSD, PreferredLocale: core.LocaleENUS},
+		} {
+			if err := store.UpdatePreferences(ctx, profile, preferences); err != nil {
+				t.Fatal(err)
+			}
+			if preferences.PreferredCurrency != "" {
+				want.PreferredCurrency = preferences.PreferredCurrency
+			}
+			if preferences.PreferredLocale != "" {
+				want.PreferredLocale = preferences.PreferredLocale
+			}
+
+			got, err := store.GetOrCreate(ctx, profile)
+			if err != nil || got != want {
+				t.Fatalf("updated profile = %+v, error = %v; want %+v", got, err, want)
+			}
+		}
+
+		snapshot, err := ref.Get(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if snapshot.Data()["extra"] != "preserve me" {
+			t.Fatal("update removed unrelated stored data")
+		}
+	})
+
+	t.Run("does not create missing profiles", func(t *testing.T) {
+		for _, preferences := range []core.UserPreferences{
+			{PreferredCurrency: core.CurrencyINR},
+			{PreferredLocale: core.LocaleENIN},
+			{PreferredCurrency: core.CurrencyINR, PreferredLocale: core.LocaleENIN},
+		} {
+			profile, ref := newProfile(t)
+			if err := store.UpdatePreferences(ctx, profile, preferences); !errors.Is(err, core.ErrUserNotFound) {
+				t.Fatalf("expected missing profile error, got %v", err)
+			}
+
+			if _, err := ref.Get(ctx); status.Code(err) != codes.NotFound {
+				t.Fatalf("update must not create the profile, got %v", err)
+			}
+		}
+	})
+
+	t.Run("concurrent partial updates preserve both changes", func(t *testing.T) {
+		profile, _ := newProfile(t)
+		if _, err := store.GetOrCreate(ctx, profile); err != nil {
+			t.Fatal(err)
+		}
+
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for _, preferences := range []core.UserPreferences{
+			{PreferredCurrency: core.CurrencyINR},
+			{PreferredLocale: core.LocaleENIN},
+		} {
+			wg.Go(func() {
+				<-start
+
+				if err := store.UpdatePreferences(ctx, profile, preferences); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		close(start)
+		wg.Wait()
+
+		got, err := store.GetOrCreate(ctx, profile)
+		want := core.User{ID: profile.UID, Email: profile.Email, Name: profile.Name, PreferredCurrency: core.CurrencyINR, PreferredLocale: core.LocaleENIN}
+		if err != nil || got != want {
+			t.Fatalf("concurrent update result = %+v, error = %v; want %+v", got, err, want)
 		}
 	})
 }
