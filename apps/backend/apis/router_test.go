@@ -23,12 +23,17 @@ func (f verifierFunc) VerifyIDToken(ctx context.Context, token string) (core.Pro
 }
 
 type userStoreStub struct {
-	getOrCreate       func(context.Context, core.Profile) (core.User, error)
+	get               func(context.Context, string) (core.User, error)
+	create            func(context.Context, core.Profile) (core.User, error)
 	updatePreferences func(context.Context, string, core.Currency, core.Locale) error
 }
 
-func (s userStoreStub) GetOrCreate(ctx context.Context, profile core.Profile) (core.User, error) {
-	return s.getOrCreate(ctx, profile)
+func (s userStoreStub) Get(ctx context.Context, userID string) (core.User, error) {
+	return s.get(ctx, userID)
+}
+
+func (s userStoreStub) Create(ctx context.Context, profile core.Profile) (core.User, error) {
+	return s.create(ctx, profile)
 }
 
 func (s userStoreStub) UpdatePreferences(ctx context.Context, userID string, currency core.Currency, locale core.Locale) error {
@@ -60,10 +65,10 @@ func TestMeRequiresVerifiedIdentity(t *testing.T) {
 
 			want := core.User{ID: "verified-user", Email: "alice@example.com", Name: "Saved Alice", PreferredCurrency: core.CurrencyINR, PreferredLocale: core.LocaleENIN}
 			calls := 0
-			store := userStoreStub{getOrCreate: func(_ context.Context, profile core.Profile) (core.User, error) {
+			store := userStoreStub{get: func(_ context.Context, userID string) (core.User, error) {
 				calls++
-				if tc.status != http.StatusOK || profile != (core.Profile{UID: "verified-user", Email: "alice@example.com", Name: "Alice"}) {
-					t.Fatalf("unexpected store access: %+v", profile)
+				if tc.status != http.StatusOK || userID != "verified-user" {
+					t.Fatalf("unexpected store access: %q", userID)
 				}
 
 				return want, nil
@@ -263,8 +268,8 @@ func TestGinRouteCompatibility(t *testing.T) {
 	verifier := verifierFunc(func(context.Context, string) (core.Profile, error) {
 		return core.Profile{UID: "verified-user"}, nil
 	})
-	store := userStoreStub{getOrCreate: func(_ context.Context, profile core.Profile) (core.User, error) {
-		return core.User{ID: profile.UID}, nil
+	store := userStoreStub{get: func(_ context.Context, userID string) (core.User, error) {
+		return core.User{ID: userID}, nil
 	}}
 	router := NewRouter(verifier, store, nil)
 
@@ -294,7 +299,7 @@ func TestMeReportsStoreFailure(t *testing.T) {
 	verifier := verifierFunc(func(context.Context, string) (core.Profile, error) {
 		return core.Profile{UID: "verified-user"}, nil
 	})
-	store := userStoreStub{getOrCreate: func(context.Context, core.Profile) (core.User, error) {
+	store := userStoreStub{get: func(context.Context, string) (core.User, error) {
 		return core.User{}, fmt.Errorf("private database details")
 	}}
 
@@ -305,6 +310,68 @@ func TestMeReportsStoreFailure(t *testing.T) {
 
 	if res.Code != http.StatusServiceUnavailable || res.Body.String() != `{"error":"User profile is temporarily unavailable."}` {
 		t.Fatalf("unexpected response: %d %s", res.Code, res.Body)
+	}
+}
+
+func TestMeCreatesMissingUser(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		createErr error
+		readErr   error
+		status    int
+		reads     int
+	}{
+		{"created", nil, nil, http.StatusOK, 1},
+		{"created concurrently", fmt.Errorf("conflict: %w", core.ErrUserAlreadyExists), nil, http.StatusOK, 2},
+		{"creation failed", fmt.Errorf("private creation error"), nil, http.StatusServiceUnavailable, 1},
+		{"reread failed", core.ErrUserAlreadyExists, fmt.Errorf("private read error"), http.StatusServiceUnavailable, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			profile := core.Profile{UID: "verified-user", Email: "alice@example.com", Name: "Alice"}
+			verifier := verifierFunc(func(context.Context, string) (core.Profile, error) {
+				return profile, nil
+			})
+			want := core.User{ID: profile.UID, Email: profile.Email, Name: profile.Name, PreferredCurrency: core.CurrencyUSD, PreferredLocale: core.LocaleENUS}
+			reads, creates := 0, 0
+			store := userStoreStub{
+				get: func(_ context.Context, userID string) (core.User, error) {
+					reads++
+					if userID != profile.UID {
+						t.Fatalf("unexpected user ID: %q", userID)
+					}
+					if reads == 1 {
+						return core.User{}, fmt.Errorf("lookup: %w", core.ErrUserNotFound)
+					}
+
+					return want, tc.readErr
+				},
+				create: func(_ context.Context, identity core.Profile) (core.User, error) {
+					creates++
+					if identity != profile {
+						t.Fatalf("unexpected creation identity: %+v", identity)
+					}
+
+					return want, tc.createErr
+				},
+			}
+
+			req := httptest.NewRequest(http.MethodGet, "/api/users/me?uid=someone-else", nil)
+			req.Header.Set("Authorization", "Bearer valid")
+			res := httptest.NewRecorder()
+			NewRouter(verifier, store, nil).ServeHTTP(res, req)
+
+			if res.Code != tc.status || reads != tc.reads || creates != 1 {
+				t.Fatalf("status=%d reads=%d creates=%d: %s", res.Code, reads, creates, res.Body)
+			}
+			if tc.status == http.StatusOK {
+				var got core.User
+				if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil || got != want {
+					t.Fatalf("unexpected profile: %+v, error: %v", got, err)
+				}
+			} else if res.Body.String() != `{"error":"User profile is temporarily unavailable."}` {
+				t.Fatalf("unexpected error: %s", res.Body)
+			}
+		})
 	}
 }
 

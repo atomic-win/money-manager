@@ -7,11 +7,12 @@ the [PLAN](PLAN.md) holds agreed endpoint and persistence behavior.
 ## Project rules
 
 - Wire dependencies in `main.go`, HTTP in `apis/`, plain models/contracts in `core/`, and Firebase/Firestore in `infra/`. No Gin or Firebase SDK imports in core; use narrow verifier/store interfaces.
-- The preferences request model lives in `apis/users/update.go`. `core.UserStore.UpdatePreferences` takes the authenticated UID string plus `core.Currency` and `core.Locale` values; empty enum values mean omitted fields. Only `GetOrCreate` needs the full profile to initialize email/name.
+- The preferences request model lives in `apis/users/update.go`. `core.UserStore.UpdatePreferences` takes the authenticated UID string plus `core.Currency` and `core.Locale` values; empty enum values mean omitted fields. `Get` also takes only the UID; `Create` takes the full profile to initialize email/name.
 - Separate logical steps with one blank line in Go code and tests. Keep related statements and assignment/error-check pairs together; format with `gofmt`.
 - Register business routes on authenticated `/api`. Keep health public and CORS preflight before auth. Only `/healthz` supports `HEAD`, not normal APIs.
 - Use `middleware.Profile` for document ownership, never a query/body UID. Pass request contexts to storage and preserve Firestore transaction retries.
 - `GET /api/users/me` returns string `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale`. IDs are Firebase UIDs; documents are `users/{uid}`. New profiles use verified email/name and `USD` / `en-US`; never overwrite existing profiles during creation.
+- Keep `Get` and `Create` separate in the core store interface. The GET handler creates only after `ErrUserNotFound` and re-reads on `ErrUserAlreadyExists`; infrastructure `Get` must never write.
 - `PATCH /api/users/me` updates only supplied preferences and returns 204. Use `core.Currency` (`USD`, `INR`) and `core.Locale` (`en-US`, `en-IN`) enums. Reject empty/invalid updates with 400; return 404 for missing documents without creating them. Preserve omitted fields and unrelated data with atomic field updates.
 - Keep JSON/Firestore tags and frontend contracts aligned. Preserve no-store headers, existing authentication/CORS behavior, and generic client errors with internal server logging.
 - Reuse existing environment configuration and Firebase initialization. Never enable Auth or Firestore emulators on Vercel.

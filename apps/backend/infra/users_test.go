@@ -51,7 +51,14 @@ func TestFirestoreUsers(t *testing.T) {
 		profile, ref := newProfile(t)
 		want := core.User{ID: profile.UID, Email: profile.Email, Name: profile.Name, PreferredCurrency: "USD", PreferredLocale: "en-US"}
 
-		got, err := store.GetOrCreate(ctx, profile)
+		if _, err := store.Get(ctx, profile.UID); !errors.Is(err, core.ErrUserNotFound) {
+			t.Fatalf("expected missing profile error, got %v", err)
+		}
+		if _, err := ref.Get(ctx); status.Code(err) != codes.NotFound {
+			t.Fatalf("Get must not create the profile, got %v", err)
+		}
+
+		got, err := store.Create(ctx, profile)
 		if err != nil || got != want {
 			t.Fatalf("created user = %+v, error = %v", got, err)
 		}
@@ -77,16 +84,21 @@ func TestFirestoreUsers(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		got, err = store.GetOrCreate(ctx, profile)
+		if _, err := store.Create(ctx, profile); !errors.Is(err, core.ErrUserAlreadyExists) {
+			t.Fatalf("expected existing profile error, got %v", err)
+		}
+
+		got, err = store.Get(ctx, profile.UID)
 		if err != nil || got != want {
 			t.Fatalf("existing user = %+v, error = %v; want %+v", got, err, want)
 		}
 	})
 
-	t.Run("concurrent first requests return the same stored user", func(t *testing.T) {
+	t.Run("concurrent creation persists exactly one user", func(t *testing.T) {
 		profile, ref := newProfile(t)
 		var wg sync.WaitGroup
 		results := make([]core.User, 8)
+		errorsByRequest := make([]error, len(results))
 		start := make(chan struct{})
 
 		for i := range results {
@@ -96,12 +108,7 @@ func TestFirestoreUsers(t *testing.T) {
 				identity := profile
 				identity.Name = fmt.Sprintf("Alice %d", i)
 
-				user, err := store.GetOrCreate(ctx, identity)
-				if err != nil {
-					t.Error(err)
-				}
-
-				results[i] = user
+				results[i], errorsByRequest[i] = store.Create(ctx, identity)
 			})
 		}
 
@@ -120,10 +127,19 @@ func TestFirestoreUsers(t *testing.T) {
 
 		saved.ID = ref.ID
 
-		for _, result := range results {
-			if result != saved {
-				t.Errorf("returned %+v, stored %+v", result, saved)
+		created := 0
+		for i, err := range errorsByRequest {
+			if err == nil {
+				created++
+				if results[i] != saved {
+					t.Errorf("returned %+v, stored %+v", results[i], saved)
+				}
+			} else if !errors.Is(err, core.ErrUserAlreadyExists) {
+				t.Error(err)
 			}
+		}
+		if created != 1 {
+			t.Fatalf("created %d users, want exactly one", created)
 		}
 	})
 
@@ -133,7 +149,7 @@ func TestFirestoreUsers(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if _, err := store.GetOrCreate(ctx, profile); err == nil {
+		if _, err := store.Get(ctx, profile.UID); err == nil {
 			t.Fatal("expected decoding error")
 		}
 	})
@@ -143,8 +159,11 @@ func TestFirestoreUsers(t *testing.T) {
 		ctx, cancel := context.WithCancel(ctx)
 		cancel()
 
-		if _, err := store.GetOrCreate(ctx, profile); err == nil {
+		if _, err := store.Get(ctx, profile.UID); err == nil {
 			t.Fatal("expected canceled request to fail")
+		}
+		if _, err := store.Create(ctx, profile); err == nil {
+			t.Fatal("expected canceled creation to fail")
 		}
 		if err := store.UpdatePreferences(ctx, profile.UID, core.CurrencyINR, ""); err == nil {
 			t.Fatal("expected canceled update to fail")
@@ -179,7 +198,7 @@ func TestFirestoreUsers(t *testing.T) {
 				want.PreferredLocale = preferences.locale
 			}
 
-			got, err := store.GetOrCreate(ctx, profile)
+			got, err := store.Get(ctx, profile.UID)
 			if err != nil || got != want {
 				t.Fatalf("updated profile = %+v, error = %v; want %+v", got, err, want)
 			}
@@ -216,7 +235,7 @@ func TestFirestoreUsers(t *testing.T) {
 
 	t.Run("concurrent partial updates preserve both changes", func(t *testing.T) {
 		profile, _ := newProfile(t)
-		if _, err := store.GetOrCreate(ctx, profile); err != nil {
+		if _, err := store.Create(ctx, profile); err != nil {
 			t.Fatal(err)
 		}
 
@@ -240,7 +259,7 @@ func TestFirestoreUsers(t *testing.T) {
 		close(start)
 		wg.Wait()
 
-		got, err := store.GetOrCreate(ctx, profile)
+		got, err := store.Get(ctx, profile.UID)
 		want := core.User{ID: profile.UID, Email: profile.Email, Name: profile.Name, PreferredCurrency: core.CurrencyINR, PreferredLocale: core.LocaleENIN}
 		if err != nil || got != want {
 			t.Fatalf("concurrent update result = %+v, error = %v; want %+v", got, err, want)

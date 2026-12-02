@@ -1,6 +1,7 @@
 package users
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -18,7 +19,15 @@ func Me(store core.UserStore) gin.HandlerFunc {
 			return
 		}
 
-		user, err := store.GetOrCreate(c.Request.Context(), profile)
+		ctx := c.Request.Context()
+		user, err := store.Get(ctx, profile.UID)
+		if errors.Is(err, core.ErrUserNotFound) {
+			user, err = store.Create(ctx, profile)
+			if errors.Is(err, core.ErrUserAlreadyExists) {
+				user, err = store.Get(ctx, profile.UID)
+			}
+		}
+
 		if err != nil {
 			slog.Error("Could not load user profile", "error", err)
 			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "User profile is temporarily unavailable."})

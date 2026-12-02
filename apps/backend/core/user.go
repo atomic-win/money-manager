@@ -5,7 +5,10 @@ import (
 	"errors"
 )
 
-var ErrUserNotFound = errors.New("user profile not found")
+var (
+	ErrUserNotFound      = errors.New("user profile not found")
+	ErrUserAlreadyExists = errors.New("user profile already exists")
+)
 
 type User struct {
 	ID                string   `json:"id" firestore:"-"`
@@ -16,7 +19,9 @@ type User struct {
 }
 
 type UserStore interface {
-	GetOrCreate(context.Context, Profile) (User, error)
+	Get(context.Context, string) (User, error)
+	Create(context.Context, Profile) (User, error)
+
 	// Empty currency or locale leaves that preference unchanged.
 	UpdatePreferences(context.Context, string, Currency, Locale) error
 }

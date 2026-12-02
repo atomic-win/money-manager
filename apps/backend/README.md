@@ -62,6 +62,10 @@ transaction using verified email/name and default preferences. Existing document
 are returned without refreshing or overwriting their fields from token claims.
 Absent email/name claims initialize empty strings.
 
+The API coordinates separate store operations: read-only `Get` by UID, then
+`Create` from the verified identity only when missing. If another request creates
+the document first, the handler reads that existing profile instead of overwriting it.
+
 Missing/invalid credentials return 401. Authentication service failures and profile
 storage failures return 503 with generic client messages and server-side logs.
 Authenticated route responses use `Cache-Control: no-store`. The former `/api/me`

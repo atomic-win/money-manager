@@ -32,30 +32,47 @@ func (s *FirestoreUsers) Close() error {
 	return s.client.Close()
 }
 
-func (s *FirestoreUsers) GetOrCreate(ctx context.Context, profile core.Profile) (core.User, error) {
+func (s *FirestoreUsers) Get(ctx context.Context, userID string) (core.User, error) {
+	snapshot, err := s.client.Collection("users").Doc(userID).Get(ctx)
+	if status.Code(err) == codes.NotFound {
+		return core.User{}, core.ErrUserNotFound
+	}
+	if err != nil {
+		return core.User{}, fmt.Errorf("get user: %w", err)
+	}
+
+	user := core.User{ID: userID}
+	if err := snapshot.DataTo(&user); err != nil {
+		return core.User{}, fmt.Errorf("decode user: %w", err)
+	}
+
+	return user, nil
+}
+
+func (s *FirestoreUsers) Create(ctx context.Context, profile core.Profile) (core.User, error) {
 	ref := s.client.Collection("users").Doc(profile.UID)
+	user := core.User{
+		ID: profile.UID, Email: profile.Email, Name: profile.Name,
+		PreferredCurrency: core.CurrencyUSD, PreferredLocale: core.LocaleENUS,
+	}
 
-	var user core.User
 	err := s.client.RunTransaction(ctx, func(_ context.Context, tx *firestore.Transaction) error {
-		snapshot, err := tx.Get(ref)
-		if status.Code(err) == codes.NotFound {
-			user = core.User{
-				ID: profile.UID, Email: profile.Email, Name: profile.Name,
-				PreferredCurrency: core.CurrencyUSD, PreferredLocale: core.LocaleENUS,
-			}
-
-			return tx.Create(ref, user)
+		_, err := tx.Get(ref)
+		if err == nil {
+			return core.ErrUserAlreadyExists
 		}
 
-		if err != nil {
+		if status.Code(err) != codes.NotFound {
 			return err
 		}
 
-		user = core.User{ID: profile.UID}
-		return snapshot.DataTo(&user)
+		return tx.Create(ref, user)
 	})
+	if status.Code(err) == codes.AlreadyExists {
+		return core.User{}, core.ErrUserAlreadyExists
+	}
 	if err != nil {
-		return core.User{}, fmt.Errorf("get or create user: %w", err)
+		return core.User{}, fmt.Errorf("create user: %w", err)
 	}
 
 	return user, nil

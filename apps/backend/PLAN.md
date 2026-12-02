@@ -10,12 +10,12 @@ deployable from the web app.
 
 - `PATCH /api/users/me` accepts optional `preferredCurrency` (`USD`, `INR`) and `preferredLocale` (`en-US`, `en-IN`) enum values. Omitted fields remain unchanged; success returns 204 with no body. Empty updates and invalid fields return 400. Missing profiles return 404 and are never created by PATCH.
 - Firebase Admin verifies bearer ID tokens before business handlers run.
-- The preferences request struct belongs to the API layer only; core and infrastructure receive the authenticated UID string and individual currency/locale enum values, with zero values representing omitted fields. `GetOrCreate` retains the full profile for initialization.
+- The preferences request struct belongs to the API layer only; core and infrastructure receive the authenticated UID string and individual currency/locale enum values, with zero values representing omitted fields. `Create` retains the full profile for initialization; `Get` needs only the UID.
 - `GET /api/users/me` returns `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale` as strings. Business APIs do not expose `HEAD`; `/healthz` retains it for health checks.
 - `id` is the Firebase UID; there is no separate UUID and no first/last/full-name split.
 - Profiles are stored in `users/{uid}`. First access creates a missing document with verified email/name, currency `USD`, and locale `en-US`.
 - Existing profile values are authoritative on subsequent reads and are not overwritten from claims or defaults.
-- Concurrent creation uses a Firestore transaction and SDK retries. Storage errors remain explicit rather than returning an unpersisted default profile.
+- Core exposes separate read-only `Get` and create-if-absent `Create` operations. The GET API orchestrates them and re-reads on a concurrent creation conflict. Creation uses a Firestore transaction and SDK retries; storage errors remain explicit rather than returning an unpersisted default profile.
 - The old `/api/me` route is removed; its frontend callers use `/api/users/me`.
 - Health checks remain public. Authenticated responses are not cached; exact-origin CORS remains in middleware.
 - Local emulator configuration is rejected when running on Vercel.
