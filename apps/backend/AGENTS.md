@@ -8,7 +8,8 @@ For Firestore changes, also use [firestore-data](../../.agents/skills/firestore-
 ## Project rules
 
 - Wire dependencies in `main.go`, HTTP in `apis/`, plain models/contracts in `core/`, and Firebase/Firestore in `infra/`. No Gin or Firebase SDK imports in core; use narrow verifier/store interfaces.
-- The preferences request model lives in `apis/users/update.go`. `core.UserStore.UpdatePreferences` takes the authenticated UID string plus `core.Currency` and `core.Locale` values; empty enum values mean omitted fields. `Get` also takes only the UID; `Create` takes the full profile to initialize email/name.
+- The preferences request model lives in `apis/users/update.go`. `core.UserStore.UpdatePreferences` takes the authenticated `core.UserID` plus `core.Currency` and `core.Locale` values; empty enum values mean omitted fields. `Get` also takes only `core.UserID`; `Create` takes the full profile to initialize email/name.
+- Use `core.UserID` for `Profile.UID`, `User.ID`, and user-ID parameters. Convert verified Firebase UID strings on entry and convert back only at Firestore SDK boundaries. JSON IDs remain strings.
 - Separate logical steps with one blank line in Go code and tests. Keep related statements and assignment/error-check pairs together; format with `gofmt`.
 - Register business routes on authenticated `/api`. Keep health public and CORS preflight before auth. Only `/healthz` supports `HEAD`, not normal APIs.
 - Use `middleware.Profile` for document ownership, never a query/body UID. Pass request contexts to storage and preserve Firestore transaction retries.

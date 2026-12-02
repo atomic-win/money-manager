@@ -50,5 +50,5 @@ func (a *FirebaseAuth) VerifyIDToken(ctx context.Context, raw string) (core.Prof
 	email, _ := token.Claims["email"].(string)
 	name, _ := token.Claims["name"].(string)
 
-	return core.Profile{UID: token.UID, Email: email, Name: name}, nil
+	return core.Profile{UID: core.UserID(token.UID), Email: email, Name: name}, nil
 }

@@ -45,7 +45,7 @@ func TestFirestoreUsers(t *testing.T) {
 			}
 		})
 
-		return core.Profile{UID: ref.ID, Email: "alice@example.com", Name: "Alice"}, ref
+		return core.Profile{UID: core.UserID(ref.ID), Email: "alice@example.com", Name: "Alice"}, ref
 	}
 
 	t.Run("creates defaults and preserves stored profile", func(t *testing.T) {
@@ -77,7 +77,7 @@ func TestFirestoreUsers(t *testing.T) {
 		}
 
 		saved := document.Profile
-		saved.ID = ref.ID
+		saved.ID = core.UserID(ref.ID)
 		if saved != want {
 			t.Fatalf("persisted user = %+v, want %+v", saved, want)
 		}
@@ -156,7 +156,7 @@ func TestFirestoreUsers(t *testing.T) {
 		}
 
 		saved := document.Profile
-		saved.ID = ref.ID
+		saved.ID = core.UserID(ref.ID)
 
 		created := 0
 		for i, err := range errorsByRequest {

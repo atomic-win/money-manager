@@ -6,7 +6,7 @@ description: Implement and validate HTTP APIs and persistence boundaries in Go p
 # Go API
 
 1. Read project instructions and follow existing package and dependency boundaries. Keep handlers focused on HTTP concerns and use narrow interfaces where substitution is needed.
-2. Keep HTTP request DTOs in the API layer. Pass only the domain values an operation needs across core/persistence interfaces, not transport structs or whole objects when an identifier suffices.
+2. Keep HTTP request DTOs in the API layer. Pass only needed domain values across core/persistence interfaces, not transport structs or whole objects when an identifier suffices. Use named identifier types and convert primitive values only at external boundaries.
 3. Keep lookup and creation as separate store operations. Compose get-or-create in the caller, using atomic create-if-absent and re-reading after concurrent creation rather than overwriting existing data.
 4. Propagate request contexts to downstream calls. Derive resource ownership from authenticated identity and preserve transaction/retry semantics.
 5. Map failures to explicit HTTP responses; log internal context without exposing credentials or implementation details. Keep serialization and consumers consistent.

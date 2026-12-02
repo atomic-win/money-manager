@@ -23,12 +23,12 @@ func (f verifierFunc) VerifyIDToken(ctx context.Context, token string) (core.Pro
 }
 
 type userStoreStub struct {
-	get               func(context.Context, string) (core.User, error)
+	get               func(context.Context, core.UserID) (core.User, error)
 	create            func(context.Context, core.Profile) (core.User, error)
-	updatePreferences func(context.Context, string, core.Currency, core.Locale) error
+	updatePreferences func(context.Context, core.UserID, core.Currency, core.Locale) error
 }
 
-func (s userStoreStub) Get(ctx context.Context, userID string) (core.User, error) {
+func (s userStoreStub) Get(ctx context.Context, userID core.UserID) (core.User, error) {
 	return s.get(ctx, userID)
 }
 
@@ -36,7 +36,7 @@ func (s userStoreStub) Create(ctx context.Context, profile core.Profile) (core.U
 	return s.create(ctx, profile)
 }
 
-func (s userStoreStub) UpdatePreferences(ctx context.Context, userID string, currency core.Currency, locale core.Locale) error {
+func (s userStoreStub) UpdatePreferences(ctx context.Context, userID core.UserID, currency core.Currency, locale core.Locale) error {
 	return s.updatePreferences(ctx, userID, currency, locale)
 }
 
@@ -65,7 +65,7 @@ func TestMeRequiresVerifiedIdentity(t *testing.T) {
 
 			want := core.User{ID: "verified-user", Email: "alice@example.com", Name: "Saved Alice", PreferredCurrency: core.CurrencyINR, PreferredLocale: core.LocaleENIN}
 			calls := 0
-			store := userStoreStub{get: func(_ context.Context, userID string) (core.User, error) {
+			store := userStoreStub{get: func(_ context.Context, userID core.UserID) (core.User, error) {
 				calls++
 				if tc.status != http.StatusOK || userID != "verified-user" {
 					t.Fatalf("unexpected store access: %q", userID)
@@ -93,7 +93,7 @@ func TestMeRequiresVerifiedIdentity(t *testing.T) {
 				}
 
 				if calls != 1 || !reflect.DeepEqual(got, map[string]string{
-					"id": want.ID, "email": want.Email, "name": want.Name,
+					"id": string(want.ID), "email": want.Email, "name": want.Name,
 					"preferredCurrency": string(want.PreferredCurrency), "preferredLocale": string(want.PreferredLocale),
 				}) {
 					t.Fatalf("unexpected profile: %+v", got)
@@ -268,7 +268,7 @@ func TestGinRouteCompatibility(t *testing.T) {
 	verifier := verifierFunc(func(context.Context, string) (core.Profile, error) {
 		return core.Profile{UID: "verified-user"}, nil
 	})
-	store := userStoreStub{get: func(_ context.Context, userID string) (core.User, error) {
+	store := userStoreStub{get: func(_ context.Context, userID core.UserID) (core.User, error) {
 		return core.User{ID: userID}, nil
 	}}
 	router := NewRouter(verifier, store, nil)
@@ -299,7 +299,7 @@ func TestMeReportsStoreFailure(t *testing.T) {
 	verifier := verifierFunc(func(context.Context, string) (core.Profile, error) {
 		return core.Profile{UID: "verified-user"}, nil
 	})
-	store := userStoreStub{get: func(context.Context, string) (core.User, error) {
+	store := userStoreStub{get: func(context.Context, core.UserID) (core.User, error) {
 		return core.User{}, fmt.Errorf("private database details")
 	}}
 
@@ -334,7 +334,7 @@ func TestMeCreatesMissingUser(t *testing.T) {
 			want := core.User{ID: profile.UID, Email: profile.Email, Name: profile.Name, PreferredCurrency: core.CurrencyUSD, PreferredLocale: core.LocaleENUS}
 			reads, creates := 0, 0
 			store := userStoreStub{
-				get: func(_ context.Context, userID string) (core.User, error) {
+				get: func(_ context.Context, userID core.UserID) (core.User, error) {
 					reads++
 					if userID != profile.UID {
 						t.Fatalf("unexpected user ID: %q", userID)
@@ -420,7 +420,7 @@ func TestPatchPreferences(t *testing.T) {
 				return identity, nil
 			})
 			calls := 0
-			store := userStoreStub{updatePreferences: func(_ context.Context, userID string, currency core.Currency, locale core.Locale) error {
+			store := userStoreStub{updatePreferences: func(_ context.Context, userID core.UserID, currency core.Currency, locale core.Locale) error {
 				calls++
 				if userID != identity.UID || currency != tc.currency || locale != tc.locale {
 					t.Fatalf("unexpected update: userID=%q currency=%q locale=%q", userID, currency, locale)

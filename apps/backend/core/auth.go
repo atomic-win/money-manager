@@ -11,7 +11,7 @@ var (
 )
 
 type Profile struct {
-	UID   string `json:"uid"`
+	UID   UserID `json:"uid"`
 	Email string `json:"email,omitempty"`
 	Name  string `json:"name,omitempty"`
 }
