@@ -79,8 +79,7 @@ user access must use the authenticated UID. Root Firestore rules deny direct
 browser access. See the root [deployment guide](../../README.md#deploy-to-vercel)
 for the separate API project and environment variables.
 
-## Maintenance
+## Further reading
 
-Read [AGENTS.md](AGENTS.md), [PLAN.md](PLAN.md), and the
-[backend-api skill](../../.agents/skills/backend-api/SKILL.md) before editing. Keep them aligned
-with changes to routes, persistence, configuration, and workflows.
+Agreed API behavior and implementation status are in [PLAN.md](PLAN.md).
+Project-specific instructions for coding agents are in [AGENTS.md](AGENTS.md).

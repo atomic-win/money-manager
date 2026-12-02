@@ -53,8 +53,8 @@ and 8181. Do not run emulator-managed commands while those emulator ports are in
 - Workbook calculations use INR amounts and integer paise. The profile's preferred currency/locale do not currently alter these calculations or the displayed currency.
 - Date filters, EMA, cutoff handling, transfer calculations, and drill-down requirements are specified in [PLAN.md](PLAN.md).
 
-## Maintenance
+## Further reading
 
-Read [AGENTS.md](AGENTS.md) and the [web-feature skill](../../.agents/skills/web-feature/SKILL.md)
-before editing. Keep this README, the plan, and relevant workflow guidance aligned
-with changes. Deployment instructions are in the root [README](../../README.md#deploy-to-vercel).
+Detailed requirements and implementation history are in [PLAN.md](PLAN.md).
+Deployment instructions are in the root [README](../../README.md#deploy-to-vercel).
+Project-specific instructions for coding agents are in [AGENTS.md](AGENTS.md).

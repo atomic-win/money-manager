@@ -21,7 +21,7 @@ dashboard, Firebase login, and Firestore-backed current-user endpoint are implem
 - [x] Separate the Go API into HTTP, core, and infrastructure layers.
 - [x] Replace `/api/me` with `/api/users/me` and update frontend consumers.
 - [x] Persist user profiles in Firestore with concurrency-safe automatic creation.
-- [x] Provide root and app-level README, agent guidance, and plans, with minimal app-specific skills in root `.agents/skills/`.
+- [x] Provide human-focused READMEs, project-specific AGENTS instructions, and plans at root/app levels, with portable workflows in root `.agents/skills/`.
 
 ## App plans
 

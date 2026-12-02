@@ -26,7 +26,7 @@ creation are implemented. The API is independently deployable from the web app.
 - [x] Persist new profiles and preserve existing preferences under concurrent access.
 - [x] Update frontend consumers, local scripts, browser setup, and deployment guidance.
 - [x] Cover authenticated routing, contract shape, store failures, creation/persistence, and concurrency with tests.
-- [x] Add app-level README, agent guidance, and plan, with a minimal API-change skill in root `.agents/skills/`.
+- [x] Add human-focused README, project-specific agent guidance, and plan, with a reusable Go API skill in root `.agents/skills/`.
 
 ## Remaining scope
 
