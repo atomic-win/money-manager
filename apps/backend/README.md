@@ -34,7 +34,7 @@ npx firebase emulators:exec --only firestore --project demo-money-manager "npm r
 | `main.go` | Environment configuration, dependency wiring, HTTP server lifecycle |
 | `apis/router.go` | Public health routes and authenticated `/api` route group |
 | `apis/middleware/` | Bearer-token verification, request identity, CORS |
-| `apis/users/` | Current-user HTTP handler and response/error handling |
+| `apis/users/` | Current-user request models, HTTP handlers, and response/error handling |
 | `core/` | Plain Go identity/user models and verifier/store contracts |
 | `infra/` | Firebase Admin initialization, token verification, Firestore persistence |
 

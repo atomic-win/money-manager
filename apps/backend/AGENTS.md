@@ -7,6 +7,7 @@ the [PLAN](PLAN.md) holds agreed endpoint and persistence behavior.
 ## Project rules
 
 - Wire dependencies in `main.go`, HTTP in `apis/`, plain models/contracts in `core/`, and Firebase/Firestore in `infra/`. No Gin or Firebase SDK imports in core; use narrow verifier/store interfaces.
+- The preferences request model lives in `apis/users/update.go`. `core.UserStore.UpdatePreferences` takes individual `core.Currency` and `core.Locale` values; empty values mean omitted fields.
 - Separate logical steps with one blank line in Go code and tests. Keep related statements and assignment/error-check pairs together; format with `gofmt`.
 - Register business routes on authenticated `/api`. Keep health public and CORS preflight before auth. Only `/healthz` supports `HEAD`, not normal APIs.
 - Use `middleware.Profile` for document ownership, never a query/body UID. Pass request contexts to storage and preserve Firestore transaction retries.

@@ -12,6 +12,11 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+type updatePreferencesRequest struct {
+	PreferredCurrency core.Currency `json:"preferredCurrency,omitempty"`
+	PreferredLocale   core.Locale   `json:"preferredLocale,omitempty"`
+}
+
 func UpdatePreferences(store core.UserStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		profile, ok := middleware.Profile(c)
@@ -23,7 +28,7 @@ func UpdatePreferences(store core.UserStore) gin.HandlerFunc {
 
 		decoder := json.NewDecoder(c.Request.Body)
 		decoder.DisallowUnknownFields()
-		var preferences *core.UserPreferences
+		var preferences *updatePreferencesRequest
 		if err := decoder.Decode(&preferences); err != nil {
 			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "Invalid preference update. Use preferredCurrency (USD or INR) and/or preferredLocale (en-US or en-IN)."})
 			return
@@ -39,7 +44,7 @@ func UpdatePreferences(store core.UserStore) gin.HandlerFunc {
 			return
 		}
 
-		if err := store.UpdatePreferences(c.Request.Context(), profile, *preferences); err != nil {
+		if err := store.UpdatePreferences(c.Request.Context(), profile, preferences.PreferredCurrency, preferences.PreferredLocale); err != nil {
 			if errors.Is(err, core.ErrUserNotFound) {
 				c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "User profile not found."})
 				return

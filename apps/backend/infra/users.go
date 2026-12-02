@@ -61,13 +61,13 @@ func (s *FirestoreUsers) GetOrCreate(ctx context.Context, profile core.Profile) 
 	return user, nil
 }
 
-func (s *FirestoreUsers) UpdatePreferences(ctx context.Context, profile core.Profile, preferences core.UserPreferences) error {
+func (s *FirestoreUsers) UpdatePreferences(ctx context.Context, profile core.Profile, currency core.Currency, locale core.Locale) error {
 	var updates []firestore.Update
-	if preferences.PreferredCurrency != "" {
-		updates = append(updates, firestore.Update{Path: "preferredCurrency", Value: preferences.PreferredCurrency})
+	if currency != "" {
+		updates = append(updates, firestore.Update{Path: "preferredCurrency", Value: currency})
 	}
-	if preferences.PreferredLocale != "" {
-		updates = append(updates, firestore.Update{Path: "preferredLocale", Value: preferences.PreferredLocale})
+	if locale != "" {
+		updates = append(updates, firestore.Update{Path: "preferredLocale", Value: locale})
 	}
 
 	_, err := s.client.Collection("users").Doc(profile.UID).Update(ctx, updates)

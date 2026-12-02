@@ -48,8 +48,3 @@ func (l *Locale) UnmarshalJSON(data []byte) error {
 		return errors.New("preferredLocale must be en-US or en-IN")
 	}
 }
-
-type UserPreferences struct {
-	PreferredCurrency Currency `json:"preferredCurrency,omitempty"`
-	PreferredLocale   Locale   `json:"preferredLocale,omitempty"`
-}

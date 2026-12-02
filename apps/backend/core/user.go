@@ -17,5 +17,6 @@ type User struct {
 
 type UserStore interface {
 	GetOrCreate(context.Context, Profile) (User, error)
-	UpdatePreferences(context.Context, Profile, UserPreferences) error
+	// Empty currency or locale leaves that preference unchanged.
+	UpdatePreferences(context.Context, Profile, Currency, Locale) error
 }

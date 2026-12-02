@@ -146,7 +146,7 @@ func TestFirestoreUsers(t *testing.T) {
 		if _, err := store.GetOrCreate(ctx, profile); err == nil {
 			t.Fatal("expected canceled request to fail")
 		}
-		if err := store.UpdatePreferences(ctx, profile, core.UserPreferences{PreferredCurrency: core.CurrencyINR}); err == nil {
+		if err := store.UpdatePreferences(ctx, profile, core.CurrencyINR, ""); err == nil {
 			t.Fatal("expected canceled update to fail")
 		}
 	})
@@ -161,19 +161,22 @@ func TestFirestoreUsers(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		for _, preferences := range []core.UserPreferences{
-			{PreferredCurrency: core.CurrencyINR},
-			{PreferredLocale: core.LocaleENIN},
-			{PreferredCurrency: core.CurrencyUSD, PreferredLocale: core.LocaleENUS},
+		for _, preferences := range []struct {
+			currency core.Currency
+			locale   core.Locale
+		}{
+			{currency: core.CurrencyINR},
+			{locale: core.LocaleENIN},
+			{currency: core.CurrencyUSD, locale: core.LocaleENUS},
 		} {
-			if err := store.UpdatePreferences(ctx, profile, preferences); err != nil {
+			if err := store.UpdatePreferences(ctx, profile, preferences.currency, preferences.locale); err != nil {
 				t.Fatal(err)
 			}
-			if preferences.PreferredCurrency != "" {
-				want.PreferredCurrency = preferences.PreferredCurrency
+			if preferences.currency != "" {
+				want.PreferredCurrency = preferences.currency
 			}
-			if preferences.PreferredLocale != "" {
-				want.PreferredLocale = preferences.PreferredLocale
+			if preferences.locale != "" {
+				want.PreferredLocale = preferences.locale
 			}
 
 			got, err := store.GetOrCreate(ctx, profile)
@@ -192,13 +195,16 @@ func TestFirestoreUsers(t *testing.T) {
 	})
 
 	t.Run("does not create missing profiles", func(t *testing.T) {
-		for _, preferences := range []core.UserPreferences{
-			{PreferredCurrency: core.CurrencyINR},
-			{PreferredLocale: core.LocaleENIN},
-			{PreferredCurrency: core.CurrencyINR, PreferredLocale: core.LocaleENIN},
+		for _, preferences := range []struct {
+			currency core.Currency
+			locale   core.Locale
+		}{
+			{currency: core.CurrencyINR},
+			{locale: core.LocaleENIN},
+			{currency: core.CurrencyINR, locale: core.LocaleENIN},
 		} {
 			profile, ref := newProfile(t)
-			if err := store.UpdatePreferences(ctx, profile, preferences); !errors.Is(err, core.ErrUserNotFound) {
+			if err := store.UpdatePreferences(ctx, profile, preferences.currency, preferences.locale); !errors.Is(err, core.ErrUserNotFound) {
 				t.Fatalf("expected missing profile error, got %v", err)
 			}
 
@@ -216,14 +222,17 @@ func TestFirestoreUsers(t *testing.T) {
 
 		start := make(chan struct{})
 		var wg sync.WaitGroup
-		for _, preferences := range []core.UserPreferences{
-			{PreferredCurrency: core.CurrencyINR},
-			{PreferredLocale: core.LocaleENIN},
+		for _, preferences := range []struct {
+			currency core.Currency
+			locale   core.Locale
+		}{
+			{currency: core.CurrencyINR},
+			{locale: core.LocaleENIN},
 		} {
 			wg.Go(func() {
 				<-start
 
-				if err := store.UpdatePreferences(ctx, profile, preferences); err != nil {
+				if err := store.UpdatePreferences(ctx, profile, preferences.currency, preferences.locale); err != nil {
 					t.Error(err)
 				}
 			})
