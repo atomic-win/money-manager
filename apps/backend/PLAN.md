@@ -1,0 +1,36 @@
+# Backend plan
+
+## Current status
+
+The authenticated current-user endpoint and transactional Firestore profile
+creation are implemented. The API is independently deployable from the web app.
+
+## Agreed behavior
+
+- Firebase Admin verifies bearer ID tokens before business handlers run.
+- `GET /api/users/me` returns `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale` as strings. `HEAD` is also supported.
+- `id` is the Firebase UID; there is no separate UUID and no first/last/full-name split.
+- Profiles are stored in `users/{uid}`. First access creates a missing document with verified email/name, currency `USD`, and locale `en-US`.
+- Existing profile values are authoritative on subsequent reads and are not overwritten from claims or defaults.
+- Concurrent creation uses a Firestore transaction and SDK retries. Storage errors remain explicit rather than returning an unpersisted default profile.
+- The old `/api/me` route is removed; its frontend callers use `/api/users/me`.
+- Health checks remain public. Authenticated responses are not cached; exact-origin CORS remains in middleware.
+- Local emulator configuration is rejected when running on Vercel.
+
+## Completed milestones
+
+- [x] Split HTTP, core contracts, and infrastructure into separate packages.
+- [x] Apply shared Firebase authentication and CORS middleware.
+- [x] Add the five-field current-user response and replace the old route.
+- [x] Initialize and close the Firestore client through application wiring.
+- [x] Persist new profiles and preserve existing preferences under concurrent access.
+- [x] Update frontend consumers, local scripts, browser setup, and deployment guidance.
+- [x] Cover authenticated routing, contract shape, store failures, creation/persistence, and concurrency with tests.
+- [x] Add app-level README, agent guidance, and plan, with a minimal API-change skill in root `.agents/skills/`.
+
+## Remaining scope
+
+No additional endpoint or persistence feature is currently agreed. Profile editing,
+name splitting, separate user IDs, and workbook storage are not implemented and
+must not be inferred from this plan. Record newly agreed behavior here before
+extending the API, and keep the [root plan](../../PLAN.md) consistent for cross-app work.

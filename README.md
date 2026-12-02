@@ -9,6 +9,21 @@ firebase.json     Shared local Auth, Firestore, and Emulator UI configuration
 firestore.rules  Denies direct browser access to Firestore
 ```
 
+## Documentation
+
+| Scope | Setup and behavior | Agent guidance | Plan and status |
+| --- | --- | --- | --- |
+| Repository | [README.md](README.md) | [AGENTS.md](AGENTS.md) | [PLAN.md](PLAN.md) |
+| Web | [README.md](apps/web/README.md) | [AGENTS.md](apps/web/AGENTS.md) | [PLAN.md](apps/web/PLAN.md) |
+| Backend | [README.md](apps/backend/README.md) | [AGENTS.md](apps/backend/AGENTS.md) | [PLAN.md](apps/backend/PLAN.md) |
+
+App-specific workflows live in `.agents/skills/`: [web-feature](.agents/skills/web-feature/SKILL.md)
+and [backend-api](.agents/skills/backend-api/SKILL.md). Keep the affected
+documentation, plans, and skills current alongside code changes. Root documents
+cover shared setup and cross-app decisions; app documents cover local details.
+
+## Architecture and behavior
+
 The backend is organized into `apis/` (Gin routes and HTTP handlers),
 `core/` (user models, token-verification and user-store contracts), and `infra/` (Firebase
 Admin SDK initialization, token verification, and Firestore user storage). `main.go` wires these together

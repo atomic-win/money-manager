@@ -1,0 +1,36 @@
+# Repository plan
+
+## Current status
+
+The repository contains independently deployable web and Go apps. The workbook
+dashboard, Firebase login, and Firestore-backed current-user endpoint are implemented.
+
+## Agreed architecture
+
+- `apps/web`: authenticated, browser-local workbook analysis with shared date filters, EMA, charts, and expense drill-downs.
+- `apps/backend`: Gin HTTP routes, Firebase ID-token verification, and Firestore user-profile storage.
+- `GET /api/users/me` returns string fields `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale`. The ID is the Firebase UID, not a separate UUID.
+- Profiles live at `users/{uid}`. Missing documents are created with verified email/name and `USD` / `en-US`; existing profiles are preserved.
+- Workbook amounts remain INR-based. Profile preferences do not currently change workbook calculations or formatting.
+- Shared Auth/Firestore emulators support local development. Web and backend have separate Vercel projects and configuration.
+
+## Completed milestones
+
+- [x] Implement workbook import, financial summaries, filters, EMA, charts, and full expense drill-downs.
+- [x] Add Google/Firebase authentication and isolate browser data by Firebase UID.
+- [x] Separate the Go API into HTTP, core, and infrastructure layers.
+- [x] Replace `/api/me` with `/api/users/me` and update frontend consumers.
+- [x] Persist user profiles in Firestore with concurrency-safe automatic creation.
+- [x] Provide root and app-level README, agent guidance, and plans, with minimal app-specific skills in root `.agents/skills/`.
+
+## App plans
+
+- [Web plan](apps/web/PLAN.md): detailed workbook requirements, calculation rules, UI behavior, and implementation history, preserved from the former root `plan.md`.
+- [Backend plan](apps/backend/PLAN.md): identity, profile storage, endpoint behavior, and implementation status.
+
+## Remaining scope
+
+No additional feature is currently agreed. Record new work in the owning app's
+plan before implementation; update this plan when it affects both apps or shared
+architecture. Deployment provisioning and environment configuration remain manual
+operator steps described in the [README](README.md), not completed deployments.

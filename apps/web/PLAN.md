@@ -1,8 +1,23 @@
-# Money Manager Visualizer Plan
+# Web app plan
 
 ## Status
 
-The overview and complete expense drill-down hierarchy are implemented and validated, including individual subcategory transactions.
+The overview and complete expense drill-down hierarchy are implemented, including
+individual subcategory transactions. Google/Firebase login, account-scoped browser
+storage, and the Firestore-backed current-user API consumer are also implemented.
+
+This document preserves the detailed workbook requirements and implementation
+history from the former root `plan.md`. See the [root plan](../../PLAN.md) for
+cross-app architecture and the [backend plan](../backend/PLAN.md) for profile storage.
+
+## Authentication and profile integration
+
+- Google sign-in gates dashboard routes; local development uses simulated Firebase Auth login.
+- Workbooks and filters are isolated in browser storage by Firebase UID. Signing out clears visible account state without deleting that account's saved data.
+- The API connection check calls `GET /api/users/me` with a current Firebase ID token and validates `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale` as strings.
+- The API owns Firestore user-profile persistence; the browser does not read or write Firestore directly.
+- Profile preferences default to `USD` and `en-US` for new users. They do not currently change the INR-based workbook calculations or formatting below.
+- No further frontend feature is currently agreed. Record newly agreed scope here before extending behavior.
 
 ## Current scope
 
@@ -157,7 +172,7 @@ Example supplied:
 
 ## Running the app
 
-1. Run `npm install` after cloning, then `npm run dev`.
+1. Follow the [root local development guide](../../README.md#local-development) to install dependencies, configure the web environment, and start emulators, Go, and Vite. Sign in with Google (simulated locally). Paths below are relative to `apps/web`.
 2. Edit `src/config/accounts.json`, adding exact account names to `investmentAccounts` or `defaultAccounts`. Include transfer destinations; do not list an account twice. In `src/config/expense-categories.json`, list expense categories under their type names. Extend or replace the provided Needs example to match the export, without listing a category twice.
 3. Save the config and upload the Excel file in the app. For a production deployment, rebuild after changing the config.
 4. Use Date range at the top of the side panel to select All dates, Month, Year, or Custom range. Empty periods show zero totals; invalid or incomplete ranges show an error instead of totals.
@@ -179,7 +194,11 @@ Example supplied:
 - Save the original Excel bytes as base64 plus the filename in one versioned localStorage entry. Keep browser storage private to this app's origin; no backend upload.
 - Files exceeding available localStorage space produce an error rather than silently falling back to memory-only storage.
 
-## Validation completed
+## Historical validation
+
+The following records the original workbook-dashboard milestone, not current
+suite counts or a claim that checks ran for subsequent documentation changes.
+Use the commands in [README.md](README.md) to validate new work.
 
 - 90 unit/component tests cover existing workflows plus inclusive global cutoff totals, EMA re-seeding, legacy saved filters, and descending subcategory ordering across date, EMA, and data-start changes.
 - 11 Chromium browser tests cover existing workflows plus cutoff effects on chart points and drill-down transactions, inclusion of the boundary date, reload persistence, and restoring excluded history.
