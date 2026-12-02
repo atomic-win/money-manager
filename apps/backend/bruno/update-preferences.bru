@@ -1,0 +1,26 @@
+meta {
+  name: Update preferences
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{baseUrl}}/api/users/me
+  body: json
+  auth: bearer
+}
+
+headers {
+  Content-Type: application/json
+}
+
+auth:bearer {
+  token: {{firebaseIdToken}}
+}
+
+body:json {
+  {
+    "preferredCurrency": "INR",
+    "preferredLocale": "en-IN"
+  }
+}

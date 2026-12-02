@@ -23,6 +23,7 @@ For Firestore changes, also use [firestore-data](../../.agents/skills/firestore-
 
 ## Validation
 
+- Keep the requests in `bruno/` aligned with API changes; token values stay in Bruno's secret environment storage.
 - Route/auth tests: `apis/router_test.go`; startup tests: `main_test.go`; persistence/concurrency tests: `infra/users_test.go`.
 - From this Go module, format changed files, run focused `go test` selectors, then `go vet ./...` and `go build ./...`.
 - For storage changes, use the [Firestore emulator checks](README.md#setup-and-commands). Use unique documents and clean up only test-owned data; a skipped integration test does not validate persistence.

@@ -27,6 +27,14 @@ skip. For an ephemeral emulator-managed run, use this from the repository root:
 npx firebase emulators:exec --only firestore --project demo-money-manager "npm run test:backend"
 ```
 
+## Bruno collection
+
+Open the [bruno](bruno) folder as a collection in Bruno and select the **Local**
+environment. It includes health, current-user, and preference-update requests.
+Set the secret `firebaseIdToken` environment variable to a Firebase ID token
+without the `Bearer` prefix; health needs no token. Edit `baseUrl` for another API
+origin, and remove either preference field from the PATCH body to update only one.
+
 ## Layers
 
 | Path | Responsibility |

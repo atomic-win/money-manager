@@ -34,10 +34,12 @@ deployable from the web app.
 - [x] Update frontend consumers, local scripts, browser setup, and deployment guidance.
 - [x] Cover authenticated routing, contract shape, store failures, creation/persistence, and concurrency with tests.
 - [x] Add human-focused README, project-specific agent guidance, and plan, with a reusable Go API skill in root `.agents/skills/`.
+- [x] Provide a minimal Bruno collection for health and current-user APIs without adding a documentation framework.
 
 ## Remaining scope
 
-No additional endpoint or persistence feature is currently agreed. Editing identity fields,
-name splitting, separate user IDs, and workbook storage are not implemented and
-must not be inferred from this plan. Record newly agreed behavior here before
+Future API resources include account-groups, accounts, transactions, categories,
+and category-tags; their detailed contracts are not yet specified or implemented.
+Editing identity fields, name splitting, separate user IDs, and workbook storage
+remain outside the implemented scope. Record newly agreed behavior here before
 extending the API, and keep the [root plan](../../PLAN.md) consistent for cross-app work.
