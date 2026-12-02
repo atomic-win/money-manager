@@ -1,0 +1,12 @@
+---
+name: firestore-data
+description: Model and update Firestore documents, embedded records, and audit timestamps safely.
+---
+
+# Firestore data
+
+1. Distinguish document paths, subcollections, map fields, and array fields before changing a schema. Keep ownership derived from authenticated identity.
+2. Use field paths or merge writes to preserve sibling data. When existence matters, check the logical record inside a transaction; document existence alone does not prove a nested record exists.
+3. For audit metadata, initialize creation/update timestamps together, preserve creation time on updates, and refresh update time atomically with the changed data. Reads must not modify metadata.
+4. Prefer server timestamp transforms where supported. Firestore does not allow them inside array elements; use trusted backend timestamps for timestamped array records.
+5. Test nested persistence, missing records, concurrent writes, unchanged siblings, and timestamp behavior against an emulator. Migrate legacy data only when explicitly agreed.

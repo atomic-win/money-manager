@@ -10,7 +10,8 @@ dashboard, Firebase login, and Firestore-backed current-user endpoint are implem
 - `apps/web`: authenticated, browser-local workbook analysis with shared date filters, EMA, charts, and expense drill-downs.
 - `apps/backend`: Gin HTTP routes, Firebase ID-token verification, and Firestore user-profile storage.
 - `GET /api/users/me` returns string fields `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale`. The ID is the Firebase UID, not a separate UUID.
-- Profiles live at `users/{uid}`. Missing documents are created with verified email/name and `USD` / `en-US`; existing profiles are preserved.
+- All Firestore data belongs to the authenticated user's `users/{uid}` document. Profiles live in its `profile` map; account/group arrays are planned sibling fields. Missing profiles are initialized with verified email/name and `USD` / `en-US`; sibling data and existing profiles are preserved. No legacy migration is included.
+- Every logical entry has `createdAt` and `updatedAt`, not the containing user document. Profile timestamps use server time and remain storage-only; updates preserve `createdAt` and refresh `updatedAt`.
 - `PATCH /api/users/me` updates optional currency (`USD`, `INR`) and locale (`en-US`, `en-IN`) enums without changing omitted fields. Success is 204; invalid/empty updates are 400; missing profiles are 404 and are never created by PATCH.
 - Workbook amounts remain INR-based. Profile preferences do not currently change workbook calculations or formatting.
 - Shared Auth/Firestore emulators support local development. Web and backend have separate Vercel projects and configuration.
@@ -22,6 +23,7 @@ dashboard, Firebase login, and Firestore-backed current-user endpoint are implem
 - [x] Separate the Go API into HTTP, core, and infrastructure layers.
 - [x] Replace `/api/me` with `/api/users/me` and update frontend consumers.
 - [x] Persist user profiles in Firestore with concurrency-safe automatic creation.
+- [x] Add an embedded profile map and per-entry audit timestamps within the user-scoped document.
 - [x] Add enum-validated preference PATCH updates for existing profiles and align the web profile contract.
 - [x] Provide human-focused READMEs, project-specific AGENTS instructions, and plans at root/app levels, with portable workflows in root `.agents/skills/`.
 

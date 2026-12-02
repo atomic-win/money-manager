@@ -41,12 +41,22 @@ func (s *FirestoreUsers) Get(ctx context.Context, userID string) (core.User, err
 		return core.User{}, fmt.Errorf("get user: %w", err)
 	}
 
-	user := core.User{ID: userID}
-	if err := snapshot.DataTo(&user); err != nil {
+	return userFromSnapshot(snapshot, userID)
+}
+
+func userFromSnapshot(snapshot *firestore.DocumentSnapshot, userID string) (core.User, error) {
+	var document struct {
+		Profile *core.User `firestore:"profile"`
+	}
+	if err := snapshot.DataTo(&document); err != nil {
 		return core.User{}, fmt.Errorf("decode user: %w", err)
 	}
+	if document.Profile == nil {
+		return core.User{}, core.ErrUserNotFound
+	}
 
-	return user, nil
+	document.Profile.ID = userID
+	return *document.Profile, nil
 }
 
 func (s *FirestoreUsers) Create(ctx context.Context, profile core.Profile) (core.User, error) {
@@ -57,20 +67,23 @@ func (s *FirestoreUsers) Create(ctx context.Context, profile core.Profile) (core
 	}
 
 	err := s.client.RunTransaction(ctx, func(_ context.Context, tx *firestore.Transaction) error {
-		_, err := tx.Get(ref)
-		if err == nil {
+		snapshot, err := tx.Get(ref)
+		if err == nil && snapshot.Data()["profile"] != nil {
 			return core.ErrUserAlreadyExists
 		}
 
-		if status.Code(err) != codes.NotFound {
+		if err != nil && status.Code(err) != codes.NotFound {
 			return err
 		}
 
-		return tx.Create(ref, user)
+		return tx.Set(ref, map[string]any{
+			"profile": map[string]any{
+				"email": user.Email, "name": user.Name,
+				"preferredCurrency": user.PreferredCurrency, "preferredLocale": user.PreferredLocale,
+				"createdAt": firestore.ServerTimestamp, "updatedAt": firestore.ServerTimestamp,
+			},
+		}, firestore.MergeAll)
 	})
-	if status.Code(err) == codes.AlreadyExists {
-		return core.User{}, core.ErrUserAlreadyExists
-	}
 	if err != nil {
 		return core.User{}, fmt.Errorf("create user: %w", err)
 	}
@@ -79,15 +92,30 @@ func (s *FirestoreUsers) Create(ctx context.Context, profile core.Profile) (core
 }
 
 func (s *FirestoreUsers) UpdatePreferences(ctx context.Context, userID string, currency core.Currency, locale core.Locale) error {
-	var updates []firestore.Update
+	updates := []firestore.Update{{Path: "profile.updatedAt", Value: firestore.ServerTimestamp}}
 	if currency != "" {
-		updates = append(updates, firestore.Update{Path: "preferredCurrency", Value: currency})
+		updates = append(updates, firestore.Update{Path: "profile.preferredCurrency", Value: currency})
 	}
 	if locale != "" {
-		updates = append(updates, firestore.Update{Path: "preferredLocale", Value: locale})
+		updates = append(updates, firestore.Update{Path: "profile.preferredLocale", Value: locale})
 	}
 
-	_, err := s.client.Collection("users").Doc(userID).Update(ctx, updates)
+	ref := s.client.Collection("users").Doc(userID)
+	err := s.client.RunTransaction(ctx, func(_ context.Context, tx *firestore.Transaction) error {
+		snapshot, err := tx.Get(ref)
+		if status.Code(err) == codes.NotFound {
+			return core.ErrUserNotFound
+		}
+		if err != nil {
+			return err
+		}
+
+		if _, err := userFromSnapshot(snapshot, userID); err != nil {
+			return err
+		}
+
+		return tx.Update(ref, updates)
+	})
 	if status.Code(err) == codes.NotFound {
 		return core.ErrUserNotFound
 	}

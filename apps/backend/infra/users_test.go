@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -68,19 +69,42 @@ func TestFirestoreUsers(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		var saved core.User
-		if err := snapshot.DataTo(&saved); err != nil {
+		var document struct {
+			Profile core.User `firestore:"profile"`
+		}
+		if err := snapshot.DataTo(&document); err != nil {
 			t.Fatal(err)
 		}
 
+		saved := document.Profile
 		saved.ID = ref.ID
 		if saved != want {
 			t.Fatalf("persisted user = %+v, want %+v", saved, want)
 		}
 
+		fields := snapshot.Data()["profile"].(map[string]any)
+		createdAt, createdOK := fields["createdAt"].(time.Time)
+		updatedAt, updatedOK := fields["updatedAt"].(time.Time)
+		if !createdOK || !updatedOK || createdAt.IsZero() || !createdAt.Equal(updatedAt) {
+			t.Fatalf("invalid creation timestamps: %v, %v", fields["createdAt"], fields["updatedAt"])
+		}
+		if len(snapshot.Data()) != 1 {
+			t.Fatalf("expected only the nested profile at the root, got %v", snapshot.Data())
+		}
+
 		want.Email, want.Name = "saved@example.com", "Saved Alice"
 		want.PreferredCurrency, want.PreferredLocale = core.CurrencyINR, core.LocaleENIN
-		if _, err := ref.Set(ctx, want); err != nil {
+		if _, err := ref.Update(ctx, []firestore.Update{
+			{Path: "profile.email", Value: want.Email},
+			{Path: "profile.name", Value: want.Name},
+			{Path: "profile.preferredCurrency", Value: want.PreferredCurrency},
+			{Path: "profile.preferredLocale", Value: want.PreferredLocale},
+			{Path: "profile.updatedAt", Value: firestore.ServerTimestamp},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		before, err := ref.Get(ctx)
+		if err != nil {
 			t.Fatal(err)
 		}
 
@@ -91,6 +115,10 @@ func TestFirestoreUsers(t *testing.T) {
 		got, err = store.Get(ctx, profile.UID)
 		if err != nil || got != want {
 			t.Fatalf("existing user = %+v, error = %v; want %+v", got, err, want)
+		}
+		after, err := ref.Get(ctx)
+		if err != nil || !after.UpdateTime.Equal(before.UpdateTime) {
+			t.Fatalf("reading or duplicate creation modified the document: %v", err)
 		}
 	})
 
@@ -120,11 +148,14 @@ func TestFirestoreUsers(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		var saved core.User
-		if err := snapshot.DataTo(&saved); err != nil {
+		var document struct {
+			Profile core.User `firestore:"profile"`
+		}
+		if err := snapshot.DataTo(&document); err != nil {
 			t.Fatal(err)
 		}
 
+		saved := document.Profile
 		saved.ID = ref.ID
 
 		created := 0
@@ -145,12 +176,15 @@ func TestFirestoreUsers(t *testing.T) {
 
 	t.Run("does not replace malformed documents with defaults", func(t *testing.T) {
 		profile, ref := newProfile(t)
-		if _, err := ref.Set(ctx, map[string]any{"preferredCurrency": 123}); err != nil {
+		if _, err := ref.Set(ctx, map[string]any{"profile": map[string]any{"preferredCurrency": 123}}); err != nil {
 			t.Fatal(err)
 		}
 
 		if _, err := store.Get(ctx, profile.UID); err == nil {
 			t.Fatal("expected decoding error")
+		}
+		if err := store.UpdatePreferences(ctx, profile.UID, core.CurrencyINR, ""); err == nil {
+			t.Fatal("expected malformed profile to reject updates")
 		}
 	})
 
@@ -173,9 +207,15 @@ func TestFirestoreUsers(t *testing.T) {
 	t.Run("updates only supplied preferences", func(t *testing.T) {
 		profile, ref := newProfile(t)
 		want := core.User{ID: profile.UID, Email: "saved@example.com", Name: "Saved Alice", PreferredCurrency: core.CurrencyUSD, PreferredLocale: core.LocaleENUS}
+		initialTime := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+		accounts := []any{map[string]any{"id": "account-1", "createdAt": initialTime, "updatedAt": initialTime}}
 		if _, err := ref.Set(ctx, map[string]any{
-			"email": want.Email, "name": want.Name, "preferredCurrency": want.PreferredCurrency,
-			"preferredLocale": want.PreferredLocale, "extra": "preserve me",
+			"profile": map[string]any{
+				"email": want.Email, "name": want.Name, "preferredCurrency": want.PreferredCurrency,
+				"preferredLocale": want.PreferredLocale, "extra": "preserve me",
+				"createdAt": initialTime, "updatedAt": initialTime,
+			},
+			"accounts": accounts,
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -202,14 +242,65 @@ func TestFirestoreUsers(t *testing.T) {
 			if err != nil || got != want {
 				t.Fatalf("updated profile = %+v, error = %v; want %+v", got, err, want)
 			}
+
+			snapshot, err := ref.Get(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fields := snapshot.Data()["profile"].(map[string]any)
+			createdAt, createdOK := fields["createdAt"].(time.Time)
+			updatedAt, updatedOK := fields["updatedAt"].(time.Time)
+			if !createdOK || !updatedOK || !createdAt.Equal(initialTime) || !updatedAt.After(initialTime) {
+				t.Fatalf("update must preserve createdAt and advance updatedAt: %v", fields)
+			}
 		}
 
 		snapshot, err := ref.Get(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if snapshot.Data()["extra"] != "preserve me" {
+		if snapshot.Data()["profile"].(map[string]any)["extra"] != "preserve me" || !reflect.DeepEqual(snapshot.Data()["accounts"], accounts) {
 			t.Fatal("update removed unrelated stored data")
+		}
+		if _, ok := snapshot.Data()["updatedAt"]; ok {
+			t.Fatal("timestamps belong to entries, not the containing user document")
+		}
+	})
+
+	t.Run("creates only the profile field in an existing user document without migrating flat data", func(t *testing.T) {
+		profile, ref := newProfile(t)
+		original := map[string]any{"email": "legacy@example.com", "preferredCurrency": "INR", "accounts": []any{}}
+		if _, err := ref.Set(ctx, original); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := store.Get(ctx, profile.UID); !errors.Is(err, core.ErrUserNotFound) {
+			t.Fatalf("expected missing nested profile, got %v", err)
+		}
+		if err := store.UpdatePreferences(ctx, profile.UID, core.CurrencyINR, ""); !errors.Is(err, core.ErrUserNotFound) {
+			t.Fatalf("PATCH must not create a missing profile field, got %v", err)
+		}
+		snapshot, err := ref.Get(ctx)
+		if err != nil || !reflect.DeepEqual(snapshot.Data(), original) {
+			t.Fatalf("read or PATCH modified a profile-less user document: %v", err)
+		}
+
+		want := core.User{ID: profile.UID, Email: profile.Email, Name: profile.Name, PreferredCurrency: core.CurrencyUSD, PreferredLocale: core.LocaleENUS}
+		if got, err := store.Create(ctx, profile); err != nil || got != want {
+			t.Fatalf("profile was not initialized from identity and defaults: %+v, %v", got, err)
+		}
+		if got, err := store.Get(ctx, profile.UID); err != nil || got != want {
+			t.Fatalf("nested profile was not persisted: %+v, %v", got, err)
+		}
+
+		snapshot, err = ref.Get(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for key, value := range original {
+			if !reflect.DeepEqual(snapshot.Data()[key], value) {
+				t.Errorf("creation changed sibling field %q", key)
+			}
 		}
 	})
 

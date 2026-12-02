@@ -13,7 +13,9 @@ deployable from the web app.
 - The preferences request struct belongs to the API layer only; core and infrastructure receive the authenticated UID string and individual currency/locale enum values, with zero values representing omitted fields. `Create` retains the full profile for initialization; `Get` needs only the UID.
 - `GET /api/users/me` returns `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale` as strings. Business APIs do not expose `HEAD`; `/healthz` retains it for health checks.
 - `id` is the Firebase UID; there is no separate UUID and no first/last/full-name split.
-- Profiles are stored in `users/{uid}`. First access creates a missing document with verified email/name, currency `USD`, and locale `en-US`.
+- All persisted entries are user-scoped fields of `users/{uid}`. `profile` is an embedded map; `account-groups`, `accounts`, and similar arrays of maps are planned fields, not subcollections or currently implemented features.
+- First access creates a missing profile map with verified email/name, currency `USD`, and locale `en-US`, preserving sibling fields even when the containing user document already exists. Flat legacy profiles are not migrated.
+- Each logical entry has `createdAt` and `updatedAt`; no timestamps are added to the containing user document. Profile creation sets both with Firestore server time, PATCH refreshes only `updatedAt`, and reads do not modify timestamps. API responses remain unchanged.
 - Existing profile values are authoritative on subsequent reads and are not overwritten from claims or defaults.
 - Core exposes separate read-only `Get` and create-if-absent `Create` operations. The GET API orchestrates them and re-reads on a concurrent creation conflict. Creation uses a Firestore transaction and SDK retries; storage errors remain explicit rather than returning an unpersisted default profile.
 - The old `/api/me` route is removed; its frontend callers use `/api/users/me`.
@@ -27,6 +29,7 @@ deployable from the web app.
 - [x] Add the five-field current-user response and replace the old route.
 - [x] Initialize and close the Firestore client through application wiring.
 - [x] Persist new profiles and preserve existing preferences under concurrent access.
+- [x] Embed profiles in user documents with per-entry creation/update timestamps and sibling-safe writes.
 - [x] Add optional currency/locale PATCH updates with 204 success, 400 validation errors, 404 for missing profiles, and atomic preservation of omitted fields.
 - [x] Update frontend consumers, local scripts, browser setup, and deployment guidance.
 - [x] Cover authenticated routing, contract shape, store failures, creation/persistence, and concurrency with tests.

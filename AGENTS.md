@@ -10,6 +10,7 @@
 
 - Keep Firebase credentials server-side. Do not commit credentials, local environment files, financial exports, or emulator data.
 - Workbooks and filters remain browser-local, separate from Firestore profiles. Profile preferences do not imply workbook uploads or currency conversion.
+- Scope Firestore data to the authenticated user's `users/{uid}` document. Store logical entries as embedded fields: a `profile` map now, with account/group arrays only when implemented. Each logical entry must have `createdAt` and `updatedAt`; the containing user document has no audit fields.
 - Keep backend contracts and web types, runtime validation, callers, and tests aligned.
 - Browser checks require Auth and Firestore emulators. `npm run test:e2e` manages ephemeral emulators; never clear development exports or stop services you did not start. Coordinate occupied ports or isolate the test setup.
 - Root commands: `npm test`, `npm run lint`, `npm run typecheck`, `npm run build`, and `npm run test:e2e`. Prefer the targeted commands in the app guidance.

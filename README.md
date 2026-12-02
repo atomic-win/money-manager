@@ -37,7 +37,11 @@ tokens themselves. `/healthz` remains public for readiness checks.
 Google login is required. **Test API connection** calls `GET /api/users/me` with a
 Firebase ID token; Go verifies it and returns
 `{ id, email, name, preferredCurrency, preferredLocale }`. All fields are strings;
-`id` is the Firebase UID. Profiles are stored in Firestore at `users/{uid}`.
+`id` is the Firebase UID. Profiles are stored as a `profile` map inside the
+Firestore document `users/{uid}`, with per-profile `createdAt` and `updatedAt`
+timestamps that are not included in the API response. Other user-scoped entries
+will be sibling fields; no account arrays are created yet. Flat legacy profiles
+are not migrated. See the [storage layout](apps/backend/README.md#firestore-layout).
 A missing profile is created from verified email/name claims with `USD` and
 `en-US` preferences; existing profiles are returned without being overwritten.
 `PATCH /api/users/me` optionally updates currency (`USD`, `INR`) and/or locale

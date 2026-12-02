@@ -3,6 +3,7 @@
 Follow the root [AGENTS.md](../../AGENTS.md).
 Use [go-api](../../.agents/skills/go-api/SKILL.md) for framework practices;
 the [PLAN](PLAN.md) holds agreed endpoint and persistence behavior.
+For Firestore changes, also use [firestore-data](../../.agents/skills/firestore-data/SKILL.md).
 
 ## Project rules
 
@@ -11,7 +12,9 @@ the [PLAN](PLAN.md) holds agreed endpoint and persistence behavior.
 - Separate logical steps with one blank line in Go code and tests. Keep related statements and assignment/error-check pairs together; format with `gofmt`.
 - Register business routes on authenticated `/api`. Keep health public and CORS preflight before auth. Only `/healthz` supports `HEAD`, not normal APIs.
 - Use `middleware.Profile` for document ownership, never a query/body UID. Pass request contexts to storage and preserve Firestore transaction retries.
-- `GET /api/users/me` returns string `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale`. IDs are Firebase UIDs; documents are `users/{uid}`. New profiles use verified email/name and `USD` / `en-US`; never overwrite existing profiles during creation.
+- `GET /api/users/me` returns string `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale`. IDs are Firebase UIDs; profiles are embedded maps at the `profile` field of `users/{uid}`, not subcollection documents. New profiles use verified email/name and `USD` / `en-US`; never overwrite existing profiles during creation.
+- Initialize `profile.createdAt` and `profile.updatedAt` with Firestore server timestamps; preserve creation time and refresh update time on PATCH. Keep timestamps out of the API response. Merge profile creation and use dotted update paths to preserve sibling data.
+- A missing profile field is `ErrUserNotFound` even if the user document exists. Check its existence transactionally before PATCH so updates cannot create it. Flat legacy profile fields are neither read nor migrated; GET initializes a fresh nested profile without deleting sibling fields.
 - Keep `Get` and `Create` separate in the core store interface. The GET handler creates only after `ErrUserNotFound` and re-reads on `ErrUserAlreadyExists`; infrastructure `Get` must never write.
 - `PATCH /api/users/me` updates only supplied preferences and returns 204. Use `core.Currency` (`USD`, `INR`) and `core.Locale` (`en-US`, `en-IN`) enums. Reject empty/invalid updates with 400; return 404 for missing documents without creating them. Preserve omitted fields and unrelated data with atomic field updates.
 - Keep JSON/Firestore tags and frontend contracts aligned. Preserve no-store headers, existing authentication/CORS behavior, and generic client errors with internal server logging.

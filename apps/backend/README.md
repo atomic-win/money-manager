@@ -56,11 +56,35 @@ npx firebase emulators:exec --only firestore --project demo-money-manager "npm r
 
 All fields are strings and are always included. Currency is an enum (`USD`, `INR`),
 and locale is an enum (`en-US`, `en-IN`). `id` comes from the verified
-Firebase UID. The document path is `users/{uid}`; the document stores the other
-four fields, not a separate ID. Missing documents are created in a Firestore
-transaction using verified email/name and default preferences. Existing documents
-are returned without refreshing or overwriting their fields from token claims.
+Firebase UID. The document path is `users/{uid}`; its `profile` map stores the other
+four fields and audit timestamps, not a separate ID. Missing profiles are created
+in a Firestore transaction using verified email/name and default preferences.
+Existing profiles are returned without refreshing or overwriting their fields from token claims.
 Absent email/name claims initialize empty strings.
+
+### Firestore layout
+
+```text
+users/{uid} (document)
+  profile (map)
+    email
+    name
+    preferredCurrency
+    preferredLocale
+    createdAt (Timestamp)
+    updatedAt (Timestamp)
+```
+
+Each logical entry has its own `createdAt` and `updatedAt`, not the containing user
+document. Profile creation sets both to server time; preference updates preserve
+`createdAt` and refresh `updatedAt`. Reads leave both unchanged. Timestamps are
+storage metadata and are not included in the API response.
+
+Future `account-groups`, `accounts`, and similar data will be arrays of maps in
+the same user document, with timestamps on each item. Those fields are not created
+yet. Profile writes preserve sibling fields. Existing flat profiles are not
+migrated or read as profiles; GET initializes a fresh nested profile from identity
+and defaults without deleting the old fields.
 
 The API coordinates separate store operations: read-only `Get` by UID, then
 `Create` from the verified identity only when missing. If another request creates
@@ -85,8 +109,8 @@ with one or both preference fields:
 
 Success returns **204 No Content**. Omitted fields and all other profile data stay
 unchanged. Values are case-sensitive; empty updates, nulls, unsupported values,
-unknown fields, and malformed JSON return **400 Bad Request**. A missing Firestore
-profile returns **404 Not Found**; PATCH never creates it. GET retains its
+unknown fields, and malformed JSON return **400 Bad Request**. A missing `profile`
+map returns **404 Not Found**, even when the user document exists; PATCH never creates it. GET retains its
 auto-create behavior. Updates are atomic, so concurrent changes to different
 preferences do not overwrite each other. Browser preflight permits `PATCH` and
 the `Authorization` and `Content-Type` headers.
