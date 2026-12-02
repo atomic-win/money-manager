@@ -14,13 +14,16 @@ func NewRouter(verifier core.TokenVerifier, store core.UserStore, origins []stri
 	router.HandleMethodNotAllowed = true
 	router.RedirectTrailingSlash = false
 	router.Use(gin.Recovery(), middleware.CORS(origins))
+
 	health := func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	}
 	router.GET("/healthz", health)
 	router.HEAD("/healthz", health)
+
 	api := router.Group("/api", middleware.Auth(verifier))
 	api.GET("/users/me", users.Me(store))
 	api.HEAD("/users/me", users.Me(store))
+
 	return router
 }

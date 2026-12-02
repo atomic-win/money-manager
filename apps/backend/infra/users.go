@@ -19,10 +19,12 @@ func NewFirestoreUsers(ctx context.Context, projectID, credentialsJSON string) (
 	if err != nil {
 		return nil, err
 	}
+
 	client, err := app.Firestore(ctx)
 	if err != nil {
 		return nil, err
 	}
+
 	return &FirestoreUsers{client: client}, nil
 }
 
@@ -32,6 +34,7 @@ func (s *FirestoreUsers) Close() error {
 
 func (s *FirestoreUsers) GetOrCreate(ctx context.Context, profile core.Profile) (core.User, error) {
 	ref := s.client.Collection("users").Doc(profile.UID)
+
 	var user core.User
 	err := s.client.RunTransaction(ctx, func(_ context.Context, tx *firestore.Transaction) error {
 		snapshot, err := tx.Get(ref)
@@ -40,16 +43,20 @@ func (s *FirestoreUsers) GetOrCreate(ctx context.Context, profile core.Profile) 
 				ID: profile.UID, Email: profile.Email, Name: profile.Name,
 				PreferredCurrency: "USD", PreferredLocale: "en-US",
 			}
+
 			return tx.Create(ref, user)
 		}
+
 		if err != nil {
 			return err
 		}
+
 		user = core.User{ID: profile.UID}
 		return snapshot.DataTo(&user)
 	})
 	if err != nil {
 		return core.User{}, fmt.Errorf("get or create user: %w", err)
 	}
+
 	return user, nil
 }

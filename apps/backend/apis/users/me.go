@@ -24,6 +24,7 @@ func Me(store core.UserStore) gin.HandlerFunc {
 			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "User profile is temporarily unavailable."})
 			return
 		}
+
 		c.JSON(http.StatusOK, user)
 	}
 }

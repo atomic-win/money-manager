@@ -19,6 +19,7 @@ func newFirebaseApp(ctx context.Context, projectID, credentialsJSON string) (*fi
 	if credentialsJSON != "" {
 		options = append(options, option.WithCredentialsJSON([]byte(credentialsJSON)))
 	}
+
 	return firebase.NewApp(ctx, &firebase.Config{ProjectID: projectID}, options...)
 }
 
@@ -27,10 +28,12 @@ func NewFirebaseAuth(ctx context.Context, projectID, credentialsJSON string) (*F
 	if err != nil {
 		return nil, err
 	}
+
 	client, err := app.Auth(ctx)
 	if err != nil {
 		return nil, err
 	}
+
 	return &FirebaseAuth{client: client}, nil
 }
 
@@ -40,9 +43,12 @@ func (a *FirebaseAuth) VerifyIDToken(ctx context.Context, raw string) (core.Prof
 		if auth.IsCertificateFetchFailed(err) {
 			return core.Profile{}, fmt.Errorf("%w: %w", core.ErrAuthUnavailable, err)
 		}
+
 		return core.Profile{}, fmt.Errorf("%w: %w", core.ErrInvalidToken, err)
 	}
+
 	email, _ := token.Claims["email"].(string)
 	name, _ := token.Claims["name"].(string)
+
 	return core.Profile{UID: token.UID, Email: email, Name: name}, nil
 }

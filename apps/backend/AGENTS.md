@@ -7,6 +7,7 @@ Read the root [AGENTS.md](../../AGENTS.md), this app's [README.md](README.md), a
 ## Boundaries and conventions
 
 - Keep dependency wiring in `main.go`, HTTP behavior in `apis/`, plain Go models/contracts in `core/`, and Firebase/Firestore implementations in `infra/`.
+- Separate logical steps with a single blank line in Go code and tests. Keep related statements and assignment/error-check pairs together; use `gofmt` for standard formatting.
 - `core/` must not import Gin or Firebase SDKs. Depend on narrow interfaces at the HTTP boundary so tests can substitute verification/storage behavior.
 - Register business routes on the existing authenticated `/api` group. Keep health checks public and CORS preflight ahead of authentication.
 - Read verified identity through `middleware.Profile`; never use a query/body UID to select the current user's Firestore document.

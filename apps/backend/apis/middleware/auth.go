@@ -20,6 +20,7 @@ func Auth(verifier core.TokenVerifier) gin.HandlerFunc {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "A Firebase ID token is required."})
 			return
 		}
+
 		profile, err := verifier.VerifyIDToken(c.Request.Context(), parts[1])
 		if err != nil {
 			if errors.Is(err, core.ErrAuthUnavailable) {
@@ -27,11 +28,13 @@ func Auth(verifier core.TokenVerifier) gin.HandlerFunc {
 				c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "Authentication is temporarily unavailable."})
 				return
 			}
+
 			slog.Warn("Firebase ID token verification failed")
 			c.Header("WWW-Authenticate", "Bearer")
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "The Firebase ID token is invalid or expired."})
 			return
 		}
+
 		c.Set(profileKey, profile)
 		c.Next()
 	}
@@ -40,5 +43,6 @@ func Auth(verifier core.TokenVerifier) gin.HandlerFunc {
 func Profile(c *gin.Context) (core.Profile, bool) {
 	value, _ := c.Get(profileKey)
 	profile, ok := value.(core.Profile)
+
 	return profile, ok
 }
