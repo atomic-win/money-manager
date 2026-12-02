@@ -76,8 +76,8 @@ users/{uid} (document)
 ```
 
 Each logical entry has its own `createdAt` and `updatedAt`, not the containing user
-document. Profile creation sets both to server time; preference updates preserve
-`createdAt` and refresh `updatedAt`. Reads leave both unchanged. Timestamps are
+document. Profile creation sets both to server time; preference changes preserve
+`createdAt` and refresh `updatedAt`. Reads and unchanged updates leave both unchanged. Timestamps are
 storage metadata and are not included in the API response.
 
 Future `account-groups`, `accounts`, and similar data will be arrays of maps in
@@ -107,8 +107,10 @@ with one or both preference fields:
 }
 ```
 
-Success returns **204 No Content**. Omitted fields and all other profile data stay
-unchanged. Values are case-sensitive; empty updates, nulls, unsupported values,
+Success returns **204 No Content**. If all supplied preferences already match, the
+request succeeds without writing or changing `updatedAt`. Otherwise, only changed
+preferences are written. Omitted fields and all other profile data stay unchanged.
+Values are case-sensitive; empty updates, nulls, unsupported values,
 unknown fields, and malformed JSON return **400 Bad Request**. A missing `profile`
 map returns **404 Not Found**, even when the user document exists; PATCH never creates it. GET retains its
 auto-create behavior. Updates are atomic, so concurrent changes to different

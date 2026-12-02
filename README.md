@@ -45,7 +45,8 @@ are not migrated. See the [storage layout](apps/backend/README.md#firestore-layo
 A missing profile is created from verified email/name claims with `USD` and
 `en-US` preferences; existing profiles are returned without being overwritten.
 `PATCH /api/users/me` optionally updates currency (`USD`, `INR`) and/or locale
-(`en-US`, `en-IN`), returning 204. Invalid/empty updates return 400; missing profiles
+(`en-US`, `en-IN`), returning 204. Unchanged values skip the write and preserve timestamps.
+Invalid/empty updates return 400; missing profiles
 return 404 and are not created by PATCH. See the [API guide](apps/backend/README.md#update-preferences).
 Missing/invalid tokens receive HTTP 401; profile-storage failures receive HTTP 503.
 `GET /healthz` is public. The former `/api/me` route is no longer available.

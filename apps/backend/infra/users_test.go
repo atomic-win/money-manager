@@ -227,6 +227,8 @@ func TestFirestoreUsers(t *testing.T) {
 			{currency: core.CurrencyINR},
 			{locale: core.LocaleENIN},
 			{currency: core.CurrencyUSD, locale: core.LocaleENUS},
+			{currency: core.CurrencyINR, locale: core.LocaleENUS},
+			{currency: core.CurrencyINR, locale: core.LocaleENIN},
 		} {
 			if err := store.UpdatePreferences(ctx, profile.UID, preferences.currency, preferences.locale); err != nil {
 				t.Fatal(err)
@@ -264,6 +266,45 @@ func TestFirestoreUsers(t *testing.T) {
 		}
 		if _, ok := snapshot.Data()["updatedAt"]; ok {
 			t.Fatal("timestamps belong to entries, not the containing user document")
+		}
+	})
+
+	t.Run("unchanged preferences do not write or refresh timestamps", func(t *testing.T) {
+		profile, ref := newProfile(t)
+		initialTime := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+		if _, err := ref.Set(ctx, map[string]any{
+			"profile": map[string]any{
+				"email": profile.Email, "name": profile.Name,
+				"preferredCurrency": core.CurrencyUSD, "preferredLocale": core.LocaleENUS,
+				"createdAt": initialTime, "updatedAt": initialTime,
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		before, err := ref.Get(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for _, preferences := range []struct {
+			currency core.Currency
+			locale   core.Locale
+		}{
+			{currency: core.CurrencyUSD},
+			{locale: core.LocaleENUS},
+			{currency: core.CurrencyUSD, locale: core.LocaleENUS},
+		} {
+			if err := store.UpdatePreferences(ctx, profile.UID, preferences.currency, preferences.locale); err != nil {
+				t.Fatal(err)
+			}
+
+			after, err := ref.Get(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !after.UpdateTime.Equal(before.UpdateTime) || !reflect.DeepEqual(after.Data(), before.Data()) {
+				t.Fatal("an unchanged preference request must not write or change timestamps")
+			}
 		}
 	})
 

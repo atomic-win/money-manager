@@ -92,14 +92,6 @@ func (s *FirestoreUsers) Create(ctx context.Context, profile core.Profile) (core
 }
 
 func (s *FirestoreUsers) UpdatePreferences(ctx context.Context, userID core.UserID, currency core.Currency, locale core.Locale) error {
-	updates := []firestore.Update{{Path: "profile.updatedAt", Value: firestore.ServerTimestamp}}
-	if currency != "" {
-		updates = append(updates, firestore.Update{Path: "profile.preferredCurrency", Value: currency})
-	}
-	if locale != "" {
-		updates = append(updates, firestore.Update{Path: "profile.preferredLocale", Value: locale})
-	}
-
 	ref := s.client.Collection("users").Doc(string(userID))
 	err := s.client.RunTransaction(ctx, func(_ context.Context, tx *firestore.Transaction) error {
 		snapshot, err := tx.Get(ref)
@@ -110,10 +102,23 @@ func (s *FirestoreUsers) UpdatePreferences(ctx context.Context, userID core.User
 			return err
 		}
 
-		if _, err := userFromSnapshot(snapshot, userID); err != nil {
+		user, err := userFromSnapshot(snapshot, userID)
+		if err != nil {
 			return err
 		}
 
+		var updates []firestore.Update
+		if currency != "" && currency != user.PreferredCurrency {
+			updates = append(updates, firestore.Update{Path: "profile.preferredCurrency", Value: currency})
+		}
+		if locale != "" && locale != user.PreferredLocale {
+			updates = append(updates, firestore.Update{Path: "profile.preferredLocale", Value: locale})
+		}
+		if len(updates) == 0 {
+			return nil
+		}
+
+		updates = append(updates, firestore.Update{Path: "profile.updatedAt", Value: firestore.ServerTimestamp})
 		return tx.Update(ref, updates)
 	})
 	if status.Code(err) == codes.NotFound {
