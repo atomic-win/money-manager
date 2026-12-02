@@ -6,7 +6,7 @@
   "workspaces": ["apps/web"],
   "scripts": {
     "dev": "npm run dev --workspace @money-manager/web --",
-    "dev:backend": "cd apps/backend && FIREBASE_PROJECT_ID=demo-money-manager FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173 go run .",
+    "dev:backend": "cd apps/backend && FIREBASE_PROJECT_ID=demo-money-manager FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173 go run .",
     "emulators": "mkdir -p .firebase/emulator-data && firebase emulators:start --project demo-money-manager --import=.firebase/emulator-data --export-on-exit=.firebase/emulator-data",
     "build": "npm run build:web && npm run build:backend",
     "build:web": "npm run build --workspace @money-manager/web",
@@ -15,7 +15,7 @@
     "test": "npm run test:web && npm run test:backend",
     "test:web": "npm run test --workspace @money-manager/web --",
     "test:backend": "cd apps/backend && go test ./...",
-    "test:e2e": "firebase emulators:exec --only auth --project demo-money-manager \"npm run test:e2e --workspace @money-manager/web\"",
+    "test:e2e": "firebase emulators:exec --only auth,firestore --project demo-money-manager \"npm run test:e2e --workspace @money-manager/web\"",
     "lint": "npm run lint --workspace @money-manager/web && cd apps/backend && go vet ./...",
     "typecheck": "npm run typecheck --workspace @money-manager/web"
   },

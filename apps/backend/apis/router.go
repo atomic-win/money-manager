@@ -9,7 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func NewRouter(verifier core.TokenVerifier, origins []string) *gin.Engine {
+func NewRouter(verifier core.TokenVerifier, store core.UserStore, origins []string) *gin.Engine {
 	router := gin.New()
 	router.HandleMethodNotAllowed = true
 	router.RedirectTrailingSlash = false
@@ -20,7 +20,7 @@ func NewRouter(verifier core.TokenVerifier, origins []string) *gin.Engine {
 	router.GET("/healthz", health)
 	router.HEAD("/healthz", health)
 	api := router.Group("/api", middleware.Auth(verifier))
-	api.GET("/me", users.Me)
-	api.HEAD("/me", users.Me)
+	api.GET("/users/me", users.Me(store))
+	api.HEAD("/users/me", users.Me(store))
 	return router
 }

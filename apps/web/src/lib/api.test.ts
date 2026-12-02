@@ -5,6 +5,7 @@ vi.mock('./firebase', () => ({ useAuthEmulator: false }))
 
 const fetchMock = vi.fn()
 const user = { getIdToken: vi.fn() }
+const profile = { id: 'alice', email: 'alice@example.com', name: 'Alice', preferredCurrency: 'USD', preferredLocale: 'en-US' }
 
 beforeEach(() => {
   vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.com')
@@ -20,15 +21,15 @@ afterEach(() => {
 
 it('gets a current token for every request and sends it only in the bearer header', async () => {
   const signal = new AbortController().signal
-  fetchMock.mockImplementation(async () => Response.json({ uid: 'alice', email: 'alice@example.com' }))
-  expect(await fetchProfile(user, signal)).toEqual({ uid: 'alice', email: 'alice@example.com' })
-  expect(fetchMock).toHaveBeenCalledWith(new URL('https://api.example.com/api/me'), {
+  fetchMock.mockImplementation(async () => Response.json(profile))
+  expect(await fetchProfile(user, signal)).toEqual(profile)
+  expect(fetchMock).toHaveBeenCalledWith(new URL('https://api.example.com/api/users/me'), {
     headers: { Authorization: 'Bearer fresh-token' }, signal,
   })
   user.getIdToken.mockResolvedValueOnce('refreshed-token')
   await fetchProfile(user, signal)
   expect(user.getIdToken).toHaveBeenCalledTimes(2)
-  expect(fetchMock).toHaveBeenLastCalledWith(new URL('https://api.example.com/api/me'), {
+  expect(fetchMock).toHaveBeenLastCalledWith(new URL('https://api.example.com/api/users/me'), {
     headers: { Authorization: 'Bearer refreshed-token' }, signal,
   })
 })
@@ -38,7 +39,15 @@ it.each([401, 403, 503])('surfaces HTTP %s instead of returning a profile', asyn
   await expect(fetchProfile(user, new AbortController().signal)).rejects.toThrow(status === 401 ? 'rejected your session' : `HTTP ${status}`)
 })
 
-it.each([{ uid: '' }, { uid: 'alice', email: 123 }, { message: 'not a profile' }])('rejects malformed profiles: %j', async (body) => {
+it.each([
+  { ...profile, id: '' },
+  { ...profile, email: 123 },
+  { ...profile, name: null },
+  { ...profile, preferredCurrency: undefined },
+  { ...profile, preferredLocale: 123 },
+  { uid: 'alice', email: 'alice@example.com', name: 'Alice' },
+  { message: 'not a profile' },
+])('rejects malformed profiles: %j', async (body) => {
   fetchMock.mockResolvedValue(Response.json(body))
   await expect(fetchProfile(user, new AbortController().signal)).rejects.toThrow('invalid profile')
 })

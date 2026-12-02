@@ -21,6 +21,12 @@ func (f verifierFunc) VerifyIDToken(ctx context.Context, token string) (core.Pro
 	return f(ctx, token)
 }
 
+type userStoreFunc func(context.Context, core.Profile) (core.User, error)
+
+func (f userStoreFunc) GetOrCreate(ctx context.Context, profile core.Profile) (core.User, error) {
+	return f(ctx, profile)
+}
+
 func TestMeRequiresVerifiedIdentity(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -42,10 +48,19 @@ func TestMeRequiresVerifiedIdentity(t *testing.T) {
 				}
 				return core.Profile{UID: "verified-user", Email: "alice@example.com", Name: "Alice"}, nil
 			})
-			req := httptest.NewRequest(http.MethodGet, "/api/me?uid=someone-else", nil)
+			want := core.User{ID: "verified-user", Email: "alice@example.com", Name: "Saved Alice", PreferredCurrency: "EUR", PreferredLocale: "fr-FR"}
+			calls := 0
+			store := userStoreFunc(func(_ context.Context, profile core.Profile) (core.User, error) {
+				calls++
+				if tc.status != http.StatusOK || profile != (core.Profile{UID: "verified-user", Email: "alice@example.com", Name: "Alice"}) {
+					t.Fatalf("unexpected store access: %+v", profile)
+				}
+				return want, nil
+			})
+			req := httptest.NewRequest(http.MethodGet, "/api/users/me?uid=someone-else", nil)
 			req.Header.Set("Authorization", tc.header)
 			res := httptest.NewRecorder()
-			NewRouter(verifier, []string{"https://web.example.com"}).ServeHTTP(res, req)
+			NewRouter(verifier, store, []string{"https://web.example.com"}).ServeHTTP(res, req)
 			if res.Code != tc.status {
 				t.Fatalf("status = %d, want %d: %s", res.Code, tc.status, res.Body)
 			}
@@ -53,11 +68,14 @@ func TestMeRequiresVerifiedIdentity(t *testing.T) {
 				t.Fatal("authenticated responses must not be cached")
 			}
 			if tc.status == http.StatusOK {
-				var got core.Profile
+				var got map[string]string
 				if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil {
 					t.Fatal(err)
 				}
-				if got.UID != "verified-user" || got.Email != "alice@example.com" || got.Name != "Alice" {
+				if calls != 1 || !reflect.DeepEqual(got, map[string]string{
+					"id": want.ID, "email": want.Email, "name": want.Name,
+					"preferredCurrency": want.PreferredCurrency, "preferredLocale": want.PreferredLocale,
+				}) {
 					t.Fatalf("unexpected profile: %+v", got)
 				}
 			} else if res.Header().Get("WWW-Authenticate") != "Bearer" {
@@ -84,12 +102,12 @@ func TestCORS(t *testing.T) {
 				t.Fatal("preflight or unauthenticated request must not invoke the verifier")
 				return core.Profile{}, nil
 			})
-			req := httptest.NewRequest(tc.method, "/api/me", nil)
+			req := httptest.NewRequest(tc.method, "/api/users/me", nil)
 			req.Header.Set("Origin", tc.origin)
 			req.Header.Set("Access-Control-Request-Method", "GET")
 			req.Header.Set("Access-Control-Request-Headers", "authorization")
 			res := httptest.NewRecorder()
-			NewRouter(verifier, []string{"https://web.example.com"}).ServeHTTP(res, req)
+			NewRouter(verifier, nil, []string{"https://web.example.com"}).ServeHTTP(res, req)
 			if res.Code != tc.status {
 				t.Fatalf("status = %d, want %d", res.Code, tc.status)
 			}
@@ -123,10 +141,10 @@ func TestAuthenticationUnavailable(t *testing.T) {
 	verifier := verifierFunc(func(context.Context, string) (core.Profile, error) {
 		return core.Profile{}, fmt.Errorf("verifier failed: %w", core.ErrAuthUnavailable)
 	})
-	req := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/users/me", nil)
 	req.Header.Set("Authorization", "Bearer valid")
 	res := httptest.NewRecorder()
-	NewRouter(verifier, nil).ServeHTTP(res, req)
+	NewRouter(verifier, nil, nil).ServeHTTP(res, req)
 	if res.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503: %s", res.Code, res.Body)
 	}
@@ -189,7 +207,7 @@ func TestHealthRemainsPublic(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	req.Header.Set("Authorization", "Bearer invalid")
 	res := httptest.NewRecorder()
-	NewRouter(verifier, nil).ServeHTTP(res, req)
+	NewRouter(verifier, nil, nil).ServeHTTP(res, req)
 	if res.Code != http.StatusOK {
 		t.Fatalf("health status = %d, want 200", res.Code)
 	}
@@ -197,9 +215,9 @@ func TestHealthRemainsPublic(t *testing.T) {
 
 func TestMeReportsMissingMiddleware(t *testing.T) {
 	router := gin.New()
-	router.GET("/api/me", users.Me)
+	router.GET("/api/users/me", users.Me(nil))
 	res := httptest.NewRecorder()
-	router.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/api/me", nil))
+	router.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/api/users/me", nil))
 	if res.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500 for incorrectly configured route", res.Code)
 	}
@@ -209,16 +227,20 @@ func TestGinRouteCompatibility(t *testing.T) {
 	verifier := verifierFunc(func(context.Context, string) (core.Profile, error) {
 		return core.Profile{UID: "verified-user"}, nil
 	})
-	router := NewRouter(verifier, nil)
+	store := userStoreFunc(func(_ context.Context, profile core.Profile) (core.User, error) {
+		return core.User{ID: profile.UID}, nil
+	})
+	router := NewRouter(verifier, store, nil)
 	for _, tc := range []struct {
 		method string
 		path   string
 		status int
 	}{
 		{http.MethodHead, "/healthz", http.StatusOK},
-		{http.MethodHead, "/api/me", http.StatusOK},
-		{http.MethodPost, "/api/me", http.StatusMethodNotAllowed},
-		{http.MethodGet, "/api/me/", http.StatusNotFound},
+		{http.MethodHead, "/api/users/me", http.StatusOK},
+		{http.MethodPost, "/api/users/me", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/api/users/me/", http.StatusNotFound},
+		{http.MethodGet, "/api/me", http.StatusNotFound},
 	} {
 		req := httptest.NewRequest(tc.method, tc.path, nil)
 		req.Header.Set("Authorization", "Bearer valid")
@@ -227,5 +249,21 @@ func TestGinRouteCompatibility(t *testing.T) {
 		if res.Code != tc.status {
 			t.Errorf("%s %s: status = %d, want %d", tc.method, tc.path, res.Code, tc.status)
 		}
+	}
+}
+
+func TestMeReportsStoreFailure(t *testing.T) {
+	verifier := verifierFunc(func(context.Context, string) (core.Profile, error) {
+		return core.Profile{UID: "verified-user"}, nil
+	})
+	store := userStoreFunc(func(context.Context, core.Profile) (core.User, error) {
+		return core.User{}, fmt.Errorf("private database details")
+	})
+	req := httptest.NewRequest(http.MethodGet, "/api/users/me", nil)
+	req.Header.Set("Authorization", "Bearer valid")
+	res := httptest.NewRecorder()
+	NewRouter(verifier, store, nil).ServeHTTP(res, req)
+	if res.Code != http.StatusServiceUnavailable || res.Body.String() != `{"error":"User profile is temporarily unavailable."}` {
+		t.Fatalf("unexpected response: %d %s", res.Code, res.Body)
 	}
 }

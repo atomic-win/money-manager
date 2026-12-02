@@ -22,6 +22,9 @@ func run() error {
 	if os.Getenv("VERCEL") == "1" && os.Getenv("FIREBASE_AUTH_EMULATOR_HOST") != "" {
 		return errors.New("the Auth emulator must not be configured on Vercel")
 	}
+	if os.Getenv("VERCEL") == "1" && os.Getenv("FIRESTORE_EMULATOR_HOST") != "" {
+		return errors.New("the Firestore emulator must not be configured on Vercel")
+	}
 	origins, err := middleware.ParseOrigins(os.Getenv("ALLOWED_ORIGINS"))
 	if err != nil {
 		return err
@@ -30,6 +33,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	userStore, err := infra.NewFirestoreUsers(context.Background(), projectID, os.Getenv("FIREBASE_SERVICE_ACCOUNT_JSON"))
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := userStore.Close(); err != nil {
+			slog.Error("Could not close Firestore client", "error", err)
+		}
+	}()
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8081"
@@ -37,7 +49,7 @@ func run() error {
 	gin.SetMode(gin.ReleaseMode)
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           apis.NewRouter(authClient, origins),
+		Handler:           apis.NewRouter(authClient, userStore, origins),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

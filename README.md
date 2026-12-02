@@ -10,8 +10,8 @@ firestore.rules  Denies direct browser access to Firestore
 ```
 
 The backend is organized into `apis/` (Gin routes and HTTP handlers),
-`core/` (profile model and token-verification contract), and `infra/` (Firebase
-Admin SDK initialization and token verification). `main.go` wires these together
+`core/` (user models, token-verification and user-store contracts), and `infra/` (Firebase
+Admin SDK initialization, token verification, and Firestore user storage). `main.go` wires these together
 and starts the HTTP server. `core` has no Gin or Firebase dependencies.
 
 Cross-cutting HTTP concerns live in `apis/middleware/`: CORS runs globally and
@@ -20,10 +20,14 @@ Register all business API routes on that group so authentication is inherited.
 Handlers read the verified profile from the request context rather than parsing
 tokens themselves. `/healthz` remains public for readiness checks.
 
-Google login is required. **Test API connection** calls `GET /api/me` with a
-Firebase ID token; Go verifies it and returns `{ uid, email?, name? }` from its
-verified claims. Missing/invalid tokens receive HTTP 401. `GET /healthz` is public.
-The API does not read or write Firestore yet.
+Google login is required. **Test API connection** calls `GET /api/users/me` with a
+Firebase ID token; Go verifies it and returns
+`{ id, email, name, preferredCurrency, preferredLocale }`. All fields are strings;
+`id` is the Firebase UID. Profiles are stored in Firestore at `users/{uid}`.
+A missing profile is created from verified email/name claims with `USD` and
+`en-US` preferences; existing profiles are returned without being overwritten.
+Missing/invalid tokens receive HTTP 401; profile-storage failures receive HTTP 503.
+`GET /healthz` is public. The former `/api/me` route is no longer available.
 
 Workbooks and filters remain in browser storage, separately for each Firebase UID.
 Signing out clears the displayed dashboard and API result, but preserves saved
@@ -55,7 +59,7 @@ Run these commands from the repository root.
    npm run emulators
    ```
 
-3. In another terminal, start Go with the local demo project and Auth emulator:
+3. In another terminal, start Go with the local demo project and Auth/Firestore emulators:
 
    ```sh
    npm run dev:backend
@@ -125,11 +129,11 @@ Set these on the **API project**, not the web project:
 
 The Go SDK also supports Application Default Credentials when
 `FIREBASE_SERVICE_ACCOUNT_JSON` is absent. No credentials are required for the
-local Auth emulator. Do not commit credentials or prefix them with `VITE_`.
+local emulators. Do not commit credentials or prefix them with `VITE_`.
 Do not set `FIREBASE_AUTH_EMULATOR_HOST` or `FIRESTORE_EMULATOR_HOST` on Vercel.
-The API refuses startup on Vercel if the Auth emulator is configured.
+The API refuses startup on Vercel if either emulator is configured.
 
-Choose an API region close to your future Firestore database in Vercel settings.
+Choose an API region close to your Firestore database in Vercel settings.
 The service is a request/response API; it does not depend on persistent processes,
 local files, or background goroutines.
 
@@ -149,7 +153,7 @@ VITE_API_BASE_URL=https://your-api.example.com
 ```
 
 Firebase web configuration is public. Production builds never use the emulator.
-`VITE_API_BASE_URL` is the API origin, not the `/api/me` endpoint. Redeploy the web
+`VITE_API_BASE_URL` is the API origin, not the `/api/users/me` endpoint. Redeploy the web
 app after changing build-time variables. Use `npm run dev:backend` only for emulators;
 for real Firebase locally, set server variables yourself and run `go run .` inside
 `apps/backend`.
@@ -161,12 +165,12 @@ the two projects are not automatically paired. Vercel Deployment Protection on
 the API must also permit calls from the browser; an application bearer token does
 not bypass platform-level protection.
 
-### Firestore next step
+### Firestore
 
-Firestore already starts with `npm run emulators`, but neither app uses it yet.
-When Go starts storing data, initialize its Firestore client with project ID
-`demo-money-manager` and `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080` locally. In
-production, grant the backend identity the required Firestore IAM permissions.
+Firestore starts with `npm run emulators`. `npm run dev:backend` connects the Go
+user store using project ID `demo-money-manager` and
+`FIRESTORE_EMULATOR_HOST=127.0.0.1:8080`. In production, create the default Firestore
+database and grant the backend identity permission to read and create user documents.
 The server SDK bypasses Firestore Security Rules, so use the verified UID to
 enforce ownership in every handler. Direct browser access remains denied.
 
@@ -176,11 +180,13 @@ enforce ownership in every handler. Direct browser access remains denied.
 npm test            # Web unit tests and Go tests
 npm run lint       # Web lint and go vet
 npm run build      # Web production build and Go binary
-npm run test:e2e    # Auth emulator + web + Go + Playwright
+npm run test:e2e    # Auth/Firestore emulators + web + Go + Playwright
 ```
 
-The end-to-end command starts/stops its own Auth emulator, web server (4177), and
-Go API (8181). Stop manually running Auth emulators first to avoid port conflicts.
+The end-to-end command starts/stops its own Auth and Firestore emulators, web server
+(4177), and Go API (8181). Stop manually running emulators first to avoid port conflicts.
+To include the Go user-store integration tests with an existing local emulator, run
+`cd apps/backend && FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 go test ./...`.
 If Playwright's browser is missing, run `npx playwright install chromium`.
 Individual commands are `npm run test:web`, `npm run test:backend`,
 `npm run build:web`, and `npm run build:backend`. Go output is ignored at

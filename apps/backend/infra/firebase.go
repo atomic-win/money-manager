@@ -14,12 +14,16 @@ type FirebaseAuth struct {
 	client *auth.Client
 }
 
-func NewFirebaseAuth(ctx context.Context, projectID, credentialsJSON string) (*FirebaseAuth, error) {
+func newFirebaseApp(ctx context.Context, projectID, credentialsJSON string) (*firebase.App, error) {
 	var options []option.ClientOption
 	if credentialsJSON != "" {
 		options = append(options, option.WithCredentialsJSON([]byte(credentialsJSON)))
 	}
-	app, err := firebase.NewApp(ctx, &firebase.Config{ProjectID: projectID}, options...)
+	return firebase.NewApp(ctx, &firebase.Config{ProjectID: projectID}, options...)
+}
+
+func NewFirebaseAuth(ctx context.Context, projectID, credentialsJSON string) (*FirebaseAuth, error) {
+	app, err := newFirebaseApp(ctx, projectID, credentialsJSON)
 	if err != nil {
 		return nil, err
 	}

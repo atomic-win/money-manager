@@ -2,20 +2,24 @@ import type { User } from 'firebase/auth'
 import { useAuthEmulator } from './firebase'
 
 export interface Profile {
-  uid: string
-  email?: string
-  name?: string
+  id: string
+  email: string
+  name: string
+  preferredCurrency: string
+  preferredLocale: string
 }
 
 function isProfile(data: unknown): data is Profile {
-  return typeof data === 'object' && data !== null && 'uid' in data && typeof data.uid === 'string' && data.uid !== ''
-    && (!('email' in data) || typeof data.email === 'string') && (!('name' in data) || typeof data.name === 'string')
+  return typeof data === 'object' && data !== null && 'id' in data && typeof data.id === 'string' && data.id !== ''
+    && 'email' in data && typeof data.email === 'string' && 'name' in data && typeof data.name === 'string'
+    && 'preferredCurrency' in data && typeof data.preferredCurrency === 'string'
+    && 'preferredLocale' in data && typeof data.preferredLocale === 'string'
 }
 
 export async function fetchProfile(user: Pick<User, 'getIdToken'>, signal: AbortSignal): Promise<Profile> {
   const baseUrl = import.meta.env.VITE_API_BASE_URL || (useAuthEmulator ? 'http://127.0.0.1:8081' : '')
   if (!baseUrl) throw new Error('Set VITE_API_BASE_URL to your Go API origin and restart or rebuild the web app.')
-  const endpoint = new URL('/api/me', baseUrl)
+  const endpoint = new URL('/api/users/me', baseUrl)
   const token = await user.getIdToken()
   const response = await fetch(endpoint, {
     headers: { Authorization: `Bearer ${token}` },

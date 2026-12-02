@@ -14,7 +14,14 @@ test('requires login on deep links, persists sessions, and isolates account data
   await expect(page.getByLabel('Choose an Excel file')).toHaveCount(0)
   const alice = `alice-${crypto.randomUUID()}@example.com`
   await signIn(page, alice)
+  const profileResponse = page.waitForResponse('http://127.0.0.1:8181/api/users/me')
   await page.getByRole('button', { name: 'Test API connection' }).click()
+  const response = await profileResponse
+  expect(response.status()).toBe(200)
+  expect(await response.json()).toEqual({
+    id: expect.any(String), email: alice, name: expect.any(String),
+    preferredCurrency: 'USD', preferredLocale: 'en-US',
+  })
   await expect(page.getByText(/API verified user:/)).toContainText(alice)
   await page.goto('/')
   await page.getByLabel('Choose an Excel file').setInputFiles({
@@ -39,9 +46,9 @@ test('requires login on deep links, persists sessions, and isolates account data
 })
 
 test('the Go API rejects requests without a valid Firebase ID token', async ({ request }) => {
-  const missing = await request.get('http://127.0.0.1:8181/api/me')
+  const missing = await request.get('http://127.0.0.1:8181/api/users/me')
   expect(missing.status()).toBe(401)
-  const invalid = await request.get('http://127.0.0.1:8181/api/me', {
+  const invalid = await request.get('http://127.0.0.1:8181/api/users/me', {
     headers: { Authorization: 'Bearer not-a-token' },
   })
   expect(invalid.status()).toBe(401)
