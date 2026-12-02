@@ -263,7 +263,7 @@ func TestGinRouteCompatibility(t *testing.T) {
 		status int
 	}{
 		{http.MethodHead, "/healthz", http.StatusOK},
-		{http.MethodHead, "/api/users/me", http.StatusOK},
+		{http.MethodHead, "/api/users/me", http.StatusMethodNotAllowed},
 		{http.MethodPost, "/api/users/me", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/api/users/me/", http.StatusNotFound},
 		{http.MethodGet, "/api/me", http.StatusNotFound},

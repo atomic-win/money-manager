@@ -8,7 +8,7 @@ creation are implemented. The API is independently deployable from the web app.
 ## Agreed behavior
 
 - Firebase Admin verifies bearer ID tokens before business handlers run.
-- `GET /api/users/me` returns `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale` as strings. `HEAD` is also supported.
+- `GET /api/users/me` returns `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale` as strings. Business APIs do not expose `HEAD`; `/healthz` retains it for health checks.
 - `id` is the Firebase UID; there is no separate UUID and no first/last/full-name split.
 - Profiles are stored in `users/{uid}`. First access creates a missing document with verified email/name, currency `USD`, and locale `en-US`.
 - Existing profile values are authoritative on subsequent reads and are not overwritten from claims or defaults.

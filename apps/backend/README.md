@@ -41,7 +41,8 @@ npx firebase emulators:exec --only firestore --project demo-money-manager "npm r
 ## API contract
 
 `GET /healthz` is public. `GET /api/users/me` requires
-`Authorization: Bearer <Firebase ID token>`. Both routes support `HEAD`.
+`Authorization: Bearer <Firebase ID token>`. Only `/healthz` supports `HEAD`;
+`HEAD /api/users/me` returns 405 Method Not Allowed.
 
 ```json
 {
