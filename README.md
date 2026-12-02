@@ -84,16 +84,15 @@ Use the same machine for the browser and emulators. The API allows web origins
 `http://localhost:5173` and `http://127.0.0.1:5173` in local development. If you
 change the web port, update `ALLOWED_ORIGINS` when starting Go.
 
-Emulator users are ephemeral by default. To preserve their UIDs (and therefore
-access to the same locally saved workbooks), use:
+`npm run emulators` automatically restores Auth users and Firestore data from
+`.firebase/emulator-data` and exports them there on shutdown. This preserves user
+UIDs and access to the same locally saved workbooks. The directory is Git-ignored.
+On the first run, it is created empty; Firebase warns that no import metadata was
+found and starts with fresh data.
 
-```sh
-npm run emulators -- --export-on-exit=.firebase/emulator-data
-# On subsequent runs, after that export exists:
-npm run emulators -- --import=.firebase/emulator-data --export-on-exit=.firebase/emulator-data
-```
-
-Use Ctrl+C for a clean shutdown and export.
+Use Ctrl+C for a clean shutdown and export. Persistence is snapshot-based: a crash
+or forced termination may lose changes since the last export. End-to-end tests
+remain ephemeral and do not load or overwrite this development data.
 
 ## Deploy to Vercel
 
