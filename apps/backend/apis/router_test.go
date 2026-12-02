@@ -24,15 +24,15 @@ func (f verifierFunc) VerifyIDToken(ctx context.Context, token string) (core.Pro
 
 type userStoreStub struct {
 	getOrCreate       func(context.Context, core.Profile) (core.User, error)
-	updatePreferences func(context.Context, core.Profile, core.Currency, core.Locale) error
+	updatePreferences func(context.Context, string, core.Currency, core.Locale) error
 }
 
 func (s userStoreStub) GetOrCreate(ctx context.Context, profile core.Profile) (core.User, error) {
 	return s.getOrCreate(ctx, profile)
 }
 
-func (s userStoreStub) UpdatePreferences(ctx context.Context, profile core.Profile, currency core.Currency, locale core.Locale) error {
-	return s.updatePreferences(ctx, profile, currency, locale)
+func (s userStoreStub) UpdatePreferences(ctx context.Context, userID string, currency core.Currency, locale core.Locale) error {
+	return s.updatePreferences(ctx, userID, currency, locale)
 }
 
 func TestMeRequiresVerifiedIdentity(t *testing.T) {
@@ -353,10 +353,10 @@ func TestPatchPreferences(t *testing.T) {
 				return identity, nil
 			})
 			calls := 0
-			store := userStoreStub{updatePreferences: func(_ context.Context, profile core.Profile, currency core.Currency, locale core.Locale) error {
+			store := userStoreStub{updatePreferences: func(_ context.Context, userID string, currency core.Currency, locale core.Locale) error {
 				calls++
-				if profile != identity || currency != tc.currency || locale != tc.locale {
-					t.Fatalf("unexpected update: identity=%+v currency=%q locale=%q", profile, currency, locale)
+				if userID != identity.UID || currency != tc.currency || locale != tc.locale {
+					t.Fatalf("unexpected update: userID=%q currency=%q locale=%q", userID, currency, locale)
 				}
 				if tc.status == http.StatusServiceUnavailable {
 					return fmt.Errorf("private database details")

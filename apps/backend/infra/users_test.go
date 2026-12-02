@@ -146,7 +146,7 @@ func TestFirestoreUsers(t *testing.T) {
 		if _, err := store.GetOrCreate(ctx, profile); err == nil {
 			t.Fatal("expected canceled request to fail")
 		}
-		if err := store.UpdatePreferences(ctx, profile, core.CurrencyINR, ""); err == nil {
+		if err := store.UpdatePreferences(ctx, profile.UID, core.CurrencyINR, ""); err == nil {
 			t.Fatal("expected canceled update to fail")
 		}
 	})
@@ -169,7 +169,7 @@ func TestFirestoreUsers(t *testing.T) {
 			{locale: core.LocaleENIN},
 			{currency: core.CurrencyUSD, locale: core.LocaleENUS},
 		} {
-			if err := store.UpdatePreferences(ctx, profile, preferences.currency, preferences.locale); err != nil {
+			if err := store.UpdatePreferences(ctx, profile.UID, preferences.currency, preferences.locale); err != nil {
 				t.Fatal(err)
 			}
 			if preferences.currency != "" {
@@ -204,7 +204,7 @@ func TestFirestoreUsers(t *testing.T) {
 			{currency: core.CurrencyINR, locale: core.LocaleENIN},
 		} {
 			profile, ref := newProfile(t)
-			if err := store.UpdatePreferences(ctx, profile, preferences.currency, preferences.locale); !errors.Is(err, core.ErrUserNotFound) {
+			if err := store.UpdatePreferences(ctx, profile.UID, preferences.currency, preferences.locale); !errors.Is(err, core.ErrUserNotFound) {
 				t.Fatalf("expected missing profile error, got %v", err)
 			}
 
@@ -232,7 +232,7 @@ func TestFirestoreUsers(t *testing.T) {
 			wg.Go(func() {
 				<-start
 
-				if err := store.UpdatePreferences(ctx, profile, preferences.currency, preferences.locale); err != nil {
+				if err := store.UpdatePreferences(ctx, profile.UID, preferences.currency, preferences.locale); err != nil {
 					t.Error(err)
 				}
 			})

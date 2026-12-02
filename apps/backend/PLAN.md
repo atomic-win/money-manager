@@ -10,7 +10,7 @@ deployable from the web app.
 
 - `PATCH /api/users/me` accepts optional `preferredCurrency` (`USD`, `INR`) and `preferredLocale` (`en-US`, `en-IN`) enum values. Omitted fields remain unchanged; success returns 204 with no body. Empty updates and invalid fields return 400. Missing profiles return 404 and are never created by PATCH.
 - Firebase Admin verifies bearer ID tokens before business handlers run.
-- The preferences request struct belongs to the API layer only; core and infrastructure receive individual currency/locale enum values, with zero values representing omitted fields.
+- The preferences request struct belongs to the API layer only; core and infrastructure receive the authenticated UID string and individual currency/locale enum values, with zero values representing omitted fields. `GetOrCreate` retains the full profile for initialization.
 - `GET /api/users/me` returns `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale` as strings. Business APIs do not expose `HEAD`; `/healthz` retains it for health checks.
 - `id` is the Firebase UID; there is no separate UUID and no first/last/full-name split.
 - Profiles are stored in `users/{uid}`. First access creates a missing document with verified email/name, currency `USD`, and locale `en-US`.

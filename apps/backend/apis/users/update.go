@@ -44,7 +44,7 @@ func UpdatePreferences(store core.UserStore) gin.HandlerFunc {
 			return
 		}
 
-		if err := store.UpdatePreferences(c.Request.Context(), profile, preferences.PreferredCurrency, preferences.PreferredLocale); err != nil {
+		if err := store.UpdatePreferences(c.Request.Context(), profile.UID, preferences.PreferredCurrency, preferences.PreferredLocale); err != nil {
 			if errors.Is(err, core.ErrUserNotFound) {
 				c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "User profile not found."})
 				return

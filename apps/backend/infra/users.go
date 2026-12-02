@@ -61,7 +61,7 @@ func (s *FirestoreUsers) GetOrCreate(ctx context.Context, profile core.Profile) 
 	return user, nil
 }
 
-func (s *FirestoreUsers) UpdatePreferences(ctx context.Context, profile core.Profile, currency core.Currency, locale core.Locale) error {
+func (s *FirestoreUsers) UpdatePreferences(ctx context.Context, userID string, currency core.Currency, locale core.Locale) error {
 	var updates []firestore.Update
 	if currency != "" {
 		updates = append(updates, firestore.Update{Path: "preferredCurrency", Value: currency})
@@ -70,7 +70,7 @@ func (s *FirestoreUsers) UpdatePreferences(ctx context.Context, profile core.Pro
 		updates = append(updates, firestore.Update{Path: "preferredLocale", Value: locale})
 	}
 
-	_, err := s.client.Collection("users").Doc(profile.UID).Update(ctx, updates)
+	_, err := s.client.Collection("users").Doc(userID).Update(ctx, updates)
 	if status.Code(err) == codes.NotFound {
 		return core.ErrUserNotFound
 	}
