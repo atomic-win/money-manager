@@ -214,3 +214,7 @@ If Playwright's browser is missing, run `npx playwright install chromium`.
 Individual commands are `npm run test:web`, `npm run test:backend`,
 `npm run build:web`, and `npm run build:backend`. Go output is ignored at
 `apps/backend/bin/server`; the Vercel Go build uses its own default output.
+
+## License
+
+Copyright (c) 2026 Manvendra. All rights reserved. See [LICENSE](LICENSE).
