@@ -139,7 +139,7 @@ Example supplied:
 - [x] Confirm XLS layout, account classification, and calculation rules.
 - [x] Reduce scope to the three-row totals table.
 - [x] Scaffold the minimal React app with TanStack Router and shadcn UI.
-- [x] Create the account-config template at `src/config/accounts.json`.
+- [x] Track generic account and category templates and initialize missing Git-ignored local mappings without overwriting user edits.
 - [x] Implement XLS parsing, account validation, and totals calculations.
 - [x] Add the upload input, error display, and three-row table.
 - [x] Verify calculations, transfer handling, and import errors with focused tests.

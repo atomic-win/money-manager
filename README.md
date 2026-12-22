@@ -56,7 +56,8 @@ Signing out clears the displayed dashboard and API result, but preserves saved
 workbooks for the next login. Browser storage is not encrypted; namespacing does
 not prevent access through developer tools. Older anonymous workbooks are left
 untouched; re-import them after login. Editable account/category configuration is
-under `apps/web/src/config/`.
+under `apps/web/src/config/`. Personal mappings are Git-ignored; fresh builds use
+generic examples. [Vite bundles the active mappings](apps/web/README.md#behavior-and-integration) into browser JavaScript.
 
 ## Local development
 

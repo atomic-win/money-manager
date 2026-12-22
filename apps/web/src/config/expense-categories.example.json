@@ -1,0 +1,6 @@
+{
+  "categoryTypes": {
+    "Needs": ["Groceries", "Rent"],
+    "Wants": ["Dining"]
+  }
+}

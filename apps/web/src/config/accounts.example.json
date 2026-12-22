@@ -1,0 +1,4 @@
+{
+  "investmentAccounts": ["Brokerage"],
+  "defaultAccounts": ["Bank", "Cash"]
+}

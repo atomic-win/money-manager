@@ -4,11 +4,15 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/init-config.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/init-config.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
+    "pretest": "node scripts/init-config.mjs",
     "test": "vitest run",
+    "pretypecheck": "node scripts/init-config.mjs",
     "typecheck": "tsc -b",
     "test:e2e": "playwright test"
   },

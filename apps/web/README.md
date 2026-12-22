@@ -49,7 +49,8 @@ and 8181. Do not run emulator-managed commands while those emulator ports are in
 - `src/lib/api.ts` sends a current Firebase ID token to `GET /api/users/me` and validates all five response fields. The UI's **Test API connection** displays the returned ID/email.
 - `VITE_API_BASE_URL` is an origin, not an endpoint URL. Firebase web settings are build-time variables; see the root [environment guide](../../README.md#web-environment-variables).
 - Workbooks and filters persist in localStorage separately for each Firebase UID. Signing out clears the displayed account state, not its saved workbook.
-- Edit `src/config/accounts.json` and `src/config/expense-categories.json` to match the export. Unknown accounts/categories cause explicit import errors.
+- The dev, build, test, and typecheck scripts copy missing `src/config/accounts.json` and `src/config/expense-categories.json` from the tracked `*.example.json` templates. Edit the ignored copies to match your export. Unknown accounts/categories cause explicit import errors.
+- Vite embeds the mappings in browser JavaScript. Git-based deployments use the examples by default; do not publish a build made with private mappings.
 - Workbook calculations use INR amounts and integer paise. The profile's preferred currency/locale do not currently alter these calculations or the displayed currency.
 - Profiles support currencies `USD` / `INR` and locales `en-US` / `en-IN`. Preferences can be changed through the [PATCH API](../backend/README.md#update-preferences); the web app does not yet include a preference editor.
 - Date filters, EMA, cutoff handling, transfer calculations, and drill-down requirements are specified in [PLAN.md](PLAN.md).

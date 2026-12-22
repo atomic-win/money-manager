@@ -17,6 +17,10 @@ test-results
 .vercel
 apps/backend/bin
 
+# Personal workbook mappings
+/apps/web/src/config/accounts.json
+/apps/web/src/config/expense-categories.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
