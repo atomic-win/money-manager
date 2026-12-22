@@ -9,6 +9,7 @@
 ## Project constraints
 
 - Keep Firebase credentials server-side. Do not commit credentials, local environment files, financial exports, or emulator data.
+- Keep Vercel Services in root `vercel.json`. Route `/api/*` (including health) before the web catch-all; scope SPA fallback to the web service. Both builds share project variables; never expose server credentials with a `VITE_` prefix.
 - Workbooks and filters remain browser-local, separate from Firestore profiles. Profile preferences do not imply workbook uploads or currency conversion.
 - Scope Firestore data to the authenticated user's `users/{uid}` document. Store logical entries as embedded fields: a `profile` map now, with account/group arrays only when implemented. Each logical entry must have `createdAt` and `updatedAt`; the containing user document has no audit fields.
 - Keep backend contracts and web types, runtime validation, callers, and tests aligned.

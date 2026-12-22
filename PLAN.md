@@ -2,7 +2,7 @@
 
 ## Current status
 
-The repository contains independently deployable web and Go apps. The workbook
+The repository contains separately built web and Go services. The workbook
 dashboard, Firebase login, and Firestore-backed current-user endpoint are implemented.
 
 ## Agreed architecture
@@ -14,7 +14,7 @@ dashboard, Firebase login, and Firestore-backed current-user endpoint are implem
 - Every logical entry has `createdAt` and `updatedAt`, not the containing user document. Profile timestamps use server time and remain storage-only; actual changes preserve `createdAt` and refresh `updatedAt`. Unchanged preference updates return 204 without writing or changing timestamps.
 - `PATCH /api/users/me` updates optional currency (`USD`, `INR`) and locale (`en-US`, `en-IN`) enums without changing omitted fields. Success is 204; invalid/empty updates are 400; missing profiles are 404 and are never created by PATCH.
 - Workbook amounts remain INR-based. Profile preferences do not currently change workbook calculations or formatting.
-- Shared Auth/Firestore emulators support local development. Web and backend have separate Vercel projects and configuration.
+- Shared Auth/Firestore emulators support local development. One root Vercel Services project routes `/api/*` to Go and other paths to Vite. Production and preview builds use same-origin API requests.
 
 ## Completed milestones
 

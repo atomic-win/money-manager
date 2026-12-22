@@ -48,8 +48,8 @@ origin, and remove either preference field from the PATCH body to update only on
 
 ## API contract
 
-`GET /healthz` is public. `GET /api/users/me` requires
-`Authorization: Bearer <Firebase ID token>`. Only `/healthz` supports `HEAD`;
+`GET /api/healthz` is public. `GET /api/users/me` requires
+`Authorization: Bearer <Firebase ID token>`. Only `/api/healthz` supports `HEAD`;
 `HEAD /api/users/me` returns 405 Method Not Allowed.
 
 ```json
@@ -127,7 +127,9 @@ the `Authorization` and `Content-Type` headers.
 
 ## Configuration and deployment
 
-`FIREBASE_PROJECT_ID` and `ALLOWED_ORIGINS` are required. Use server-side
+`FIREBASE_PROJECT_ID` is required. Outside Vercel, set `ALLOWED_ORIGINS` to
+comma-separated exact browser origins for local cross-origin requests.
+On Vercel, the API shares the web origin and ignores that list. Use server-side
 `FIREBASE_SERVICE_ACCOUNT_JSON` or Application Default Credentials in production.
 `PORT` defaults to 8081. Local scripts set `FIREBASE_AUTH_EMULATOR_HOST` and
 `FIRESTORE_EMULATOR_HOST`; neither is allowed on Vercel.
@@ -136,7 +138,7 @@ Create the default Firestore database and grant the backend identity the require
 read/create/update permissions. The Admin SDK bypasses browser security rules, so all
 user access must use the authenticated UID. Root Firestore rules deny direct
 browser access. See the root [deployment guide](../../README.md#deploy-to-vercel)
-for the separate API project and environment variables.
+for the shared Vercel project and environment variables.
 
 ## Further reading
 

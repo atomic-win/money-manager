@@ -54,11 +54,12 @@ it.each([
   await expect(fetchProfile(user, new AbortController().signal)).rejects.toThrow('invalid profile')
 })
 
-it('fails before sending a token if the production API origin is missing', async () => {
-  vi.stubEnv('VITE_API_BASE_URL', '')
-  await expect(fetchProfile(user, new AbortController().signal)).rejects.toThrow('VITE_API_BASE_URL')
-  expect(user.getIdToken).not.toHaveBeenCalled()
-  expect(fetchMock).not.toHaveBeenCalled()
+it('uses the same origin in production even with a development API override', async () => {
+  vi.stubEnv('DEV', false)
+  fetchMock.mockResolvedValue(Response.json(profile))
+
+  await fetchProfile(user, new AbortController().signal)
+  expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/users/me')
 })
 
 it('accepts supported Indian currency and locale preferences', async () => {

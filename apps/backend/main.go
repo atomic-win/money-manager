@@ -28,9 +28,13 @@ func run() error {
 		return errors.New("the Firestore emulator must not be configured on Vercel")
 	}
 
-	origins, err := middleware.ParseOrigins(os.Getenv("ALLOWED_ORIGINS"))
-	if err != nil {
-		return err
+	var origins []string
+	if os.Getenv("VERCEL") != "1" {
+		var err error
+		origins, err = middleware.ParseOrigins(os.Getenv("ALLOWED_ORIGINS"))
+		if err != nil {
+			return err
+		}
 	}
 
 	authClient, err := infra.NewFirebaseAuth(context.Background(), projectID, os.Getenv("FIREBASE_SERVICE_ACCOUNT_JSON"))

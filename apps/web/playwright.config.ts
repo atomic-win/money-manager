@@ -20,7 +20,7 @@ export default defineConfig({
         FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080',
         ALLOWED_ORIGINS: 'http://127.0.0.1:4177',
       },
-      url: 'http://127.0.0.1:8181/healthz',
+      url: 'http://127.0.0.1:8181/api/healthz',
       reuseExistingServer: false,
       timeout: 120_000,
     },

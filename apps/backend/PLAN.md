@@ -3,15 +3,15 @@
 ## Current status
 
 The authenticated current-user endpoint, transactional Firestore profile creation,
-and enum-validated preference updates are implemented. The API is independently
-deployable from the web app.
+and enum-validated preference updates are implemented. The Go service shares
+one Vercel deployment and HTTPS origin with the web app.
 
 ## Agreed behavior
 
 - `PATCH /api/users/me` accepts optional `preferredCurrency` (`USD`, `INR`) and `preferredLocale` (`en-US`, `en-IN`) enum values. Omitted fields remain unchanged; success returns 204 with no body. Empty updates and invalid fields return 400. Missing profiles return 404 and are never created by PATCH.
 - Firebase Admin verifies bearer ID tokens before business handlers run.
 - The preferences request struct belongs to the API layer only; core and infrastructure receive the authenticated `core.UserID` and individual currency/locale enum values, with zero values representing omitted fields. `Create` retains the full profile for initialization; `Get` needs only the typed UID.
-- `GET /api/users/me` returns `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale` as strings. Business APIs do not expose `HEAD`; `/healthz` retains it for health checks.
+- `GET /api/users/me` returns `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale` as strings. Business APIs do not expose `HEAD`; `/api/healthz` retains it for health checks.
 - `id` is the Firebase UID, modeled internally as the named string type `core.UserID` and serialized as a JSON string; there is no separate UUID and no first/last/full-name split.
 - All persisted entries are user-scoped fields of `users/{uid}`. `profile` is an embedded map; `account-groups`, `accounts`, and similar arrays of maps are planned fields, not subcollections or currently implemented features.
 - First access creates a missing profile map with verified email/name, currency `USD`, and locale `en-US`, preserving sibling fields even when the containing user document already exists. Flat legacy profiles are not migrated.

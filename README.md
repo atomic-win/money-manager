@@ -1,6 +1,6 @@
 # Money Manager
 
-A monorepo with independently deployable web and Go apps:
+A monorepo with a Vite web app and Go API deployed together on Vercel:
 
 ```text
 apps/web/         React + Vite dashboard and browser tests
@@ -32,7 +32,7 @@ Cross-cutting HTTP concerns live in `apis/middleware/`: CORS runs globally and
 handles preflight before authentication; auth runs on the protected `/api` group.
 Register all business API routes on that group so authentication is inherited.
 Handlers read the verified profile from the request context rather than parsing
-tokens themselves. `/healthz` remains public for readiness checks.
+tokens themselves. `/api/healthz` remains public for readiness checks.
 
 Google login is required. **Test API connection** calls `GET /api/users/me` with a
 Firebase ID token; Go verifies it and returns
@@ -49,7 +49,7 @@ A missing profile is created from verified email/name claims with `USD` and
 Invalid/empty updates return 400; missing profiles
 return 404 and are not created by PATCH. See the [API guide](apps/backend/README.md#update-preferences).
 Missing/invalid tokens receive HTTP 401; profile-storage failures receive HTTP 503.
-`GET /healthz` is public. The former `/api/me` route is no longer available.
+`GET /api/healthz` is public. The former `/api/me` route is no longer available.
 
 Workbooks and filters remain in browser storage, separately for each Firebase UID.
 Signing out clears the displayed dashboard and API result, but preserves saved
@@ -123,31 +123,29 @@ remain ephemeral and do not load or overwrite this development data.
 
 ## Deploy to Vercel
 
-Import the same GitHub repository as **two Vercel projects**. This repository adds
-the configuration; creating the projects, setting their environment variables,
-and deploying them are separate steps in Vercel. The Go runtime is currently Beta.
+1. In [Vercel](https://vercel.com/new), import the GitHub repository **once**.
+   Leave Root Directory at the repository root (`./`), not either app folder.
+   Leave project-wide build, install, and output overrides unset. The root
+   [vercel.json](vercel.json) defines the two [Services](https://vercel.com/docs/services).
+2. Set the Firebase variables below in the same project and deploy. Services share
+   project variables; only public browser configuration may use the `VITE_` prefix.
+3. Add the deployed hostname to Firebase Authentication's authorized domains.
+   Check `/api/healthz` for JSON, reload `/expenses` directly, then sign in and use
+   **Test API connection**. An unauthenticated `/api/users/me` should return 401.
 
-| Setting | Web project | API project |
-| --- | --- | --- |
-| Root Directory | `apps/web` | `apps/backend` |
-| Framework | Vite | Go |
-| Build command | `npm run build` | Default Go build |
-| Output directory | `dist` | Default |
-
-Keep the repository-root npm lockfile/workspace available to the web build
-(enable **Include source files outside of the Root Directory** if needed).
-The Go project has its own `go.mod` and `go.sum`. Each app has a `vercel.json`;
-the web configuration rewrites SPA routes to `index.html`, and Go listens on
-Vercel's `PORT`. Builds and deployments are independent.
+The Go service in `apps/backend` receives `/api/*` with paths intact
+and listens on Vercel's `PORT`. The Vite service in `apps/web` handles other paths,
+including the SPA fallback. Both services build separately but share a domain,
+deployment, and rollback. Neither `VITE_API_BASE_URL` nor `ALLOWED_ORIGINS` is
+needed on Vercel. Keep Vercel's system environment variables enabled.
 
 ### API environment variables
 
-Set these on the **API project**, not the web project:
+Set these for the Go service. Mark the service account JSON as sensitive.
 
 | Variable | Value |
 | --- | --- |
 | `FIREBASE_PROJECT_ID` | Your real Firebase project ID |
-| `ALLOWED_ORIGINS` | Comma-separated exact web origins, e.g. `https://your-web.example.com` (no trailing slash) |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | Complete service-account JSON stored as a sensitive server environment variable, unless using Application Default Credentials |
 
 The Go SDK also supports Application Default Credentials when
@@ -162,9 +160,8 @@ local files, or background goroutines.
 
 ### Web environment variables
 
-Create a Firebase web app, enable Google in Authentication, and add your web
-domain to Authentication's authorized domains. Set these on the **web project**
-before building:
+Create a Firebase web app in the same Firebase project, enable Google sign-in,
+and set these public values before building:
 
 ```dotenv
 VITE_USE_FIREBASE_EMULATOR=false
@@ -172,21 +169,17 @@ VITE_FIREBASE_API_KEY=your-web-api-key
 VITE_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
 VITE_FIREBASE_PROJECT_ID=your-project-id
 VITE_FIREBASE_APP_ID=your-web-app-id
-VITE_API_BASE_URL=https://your-api.example.com
 ```
 
 Firebase web configuration is public. Production builds never use the emulator.
-`VITE_API_BASE_URL` is the API origin, not the `/api/users/me` endpoint. Redeploy the web
-app after changing build-time variables. Use `npm run dev:backend` only for emulators;
+Production builds call relative `/api/...` paths. Redeploy after changing build-time
+variables. Use `npm run dev:backend` only for emulators;
 for real Firebase locally, set server variables yourself and run `go run .` inside
 `apps/backend`.
 
-For preview deployments, explicitly allow the intended preview web origins in
-both API CORS configuration and Firebase authorized domains. Do not allow all
-`*.vercel.app` origins. Point preview web builds at the intended API deployment;
-the two projects are not automatically paired. Vercel Deployment Protection on
-the API must also permit calls from the browser; an application bearer token does
-not bypass platform-level protection.
+Each preview uses its own deployment's API. For preview sign-in, authorize the
+intended preview hostname in Firebase. Use separate Firebase credentials for
+trusted previews rather than exposing production credentials to preview builds.
 
 ### Firestore
 

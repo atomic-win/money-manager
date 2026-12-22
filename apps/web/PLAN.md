@@ -17,6 +17,7 @@ cross-app architecture and the [backend plan](../backend/PLAN.md) for profile st
 - The API connection check calls `GET /api/users/me` with a current Firebase ID token and validates `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale` as strings.
 - Profile types and runtime validation restrict currency to `USD` / `INR` and locale to `en-US` / `en-IN`. The backend exposes PATCH updates; no preference editor UI is currently in scope.
 - The API owns Firestore user-profile persistence; the browser does not read or write Firestore directly.
+- Use relative API URLs in production and previews. Local Vite development retains the emulator API origin and optional development override.
 - Profile preferences default to `USD` and `en-US` for new users. They do not currently change the INR-based workbook calculations or formatting below.
 - No further frontend feature is currently agreed. Record newly agreed scope here before extending behavior.
 

@@ -151,6 +151,29 @@ func TestCORS(t *testing.T) {
 	}
 }
 
+func TestSameOriginPatch(t *testing.T) {
+	router := NewRouter(nil, nil, nil)
+	for _, tc := range []struct {
+		origin string
+		status int
+	}{
+		{"https://preview.example.com", http.StatusUnauthorized},
+		{"https://other.example.com", http.StatusForbidden},
+		{"http://preview.example.com", http.StatusForbidden},
+		{"https://preview.example.com:8443", http.StatusForbidden},
+	} {
+		req := httptest.NewRequest(http.MethodPatch, "/api/users/me", nil)
+		req.Host = "preview.example.com"
+		req.Header.Set("Origin", tc.origin)
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, req)
+
+		if res.Code != tc.status || res.Header().Get("Access-Control-Allow-Origin") != "" {
+			t.Errorf("origin %q: got %d with headers %v", tc.origin, res.Code, res.Header())
+		}
+	}
+}
+
 func TestParseOrigins(t *testing.T) {
 	got, err := middleware.ParseOrigins(" https://web.example.com, http://localhost:5173 ")
 	if err != nil || !reflect.DeepEqual(got, []string{"https://web.example.com", "http://localhost:5173"}) {
@@ -242,7 +265,7 @@ func TestHealthRemainsPublic(t *testing.T) {
 		return core.Profile{}, nil
 	})
 
-	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/healthz", nil)
 	req.Header.Set("Authorization", "Bearer invalid")
 	res := httptest.NewRecorder()
 	NewRouter(verifier, nil, nil).ServeHTTP(res, req)
@@ -278,7 +301,8 @@ func TestGinRouteCompatibility(t *testing.T) {
 		path   string
 		status int
 	}{
-		{http.MethodHead, "/healthz", http.StatusOK},
+		{http.MethodHead, "/api/healthz", http.StatusOK},
+		{http.MethodGet, "/healthz", http.StatusNotFound},
 		{http.MethodHead, "/api/users/me", http.StatusMethodNotAllowed},
 		{http.MethodPost, "/api/users/me", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/api/users/me/", http.StatusNotFound},

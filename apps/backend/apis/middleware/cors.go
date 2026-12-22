@@ -16,7 +16,7 @@ func CORS(origins []string) gin.HandlerFunc {
 		c.Writer.Header().Add("Vary", "Origin")
 
 		origin := c.GetHeader("Origin")
-		if origin != "" {
+		if origin != "" && origin != "https://"+c.Request.Host {
 			if !slices.Contains(origins, origin) {
 				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "This origin is not allowed."})
 				return

@@ -20,9 +20,8 @@ function isProfile(data: unknown): data is Profile {
 }
 
 export async function fetchProfile(user: Pick<User, 'getIdToken'>, signal: AbortSignal): Promise<Profile> {
-  const baseUrl = import.meta.env.VITE_API_BASE_URL || (useAuthEmulator ? 'http://127.0.0.1:8081' : '')
-  if (!baseUrl) throw new Error('Set VITE_API_BASE_URL to your Go API origin and restart or rebuild the web app.')
-  const endpoint = new URL('/api/users/me', baseUrl)
+  const baseUrl = import.meta.env.DEV && (import.meta.env.VITE_API_BASE_URL || (useAuthEmulator && 'http://127.0.0.1:8081'))
+  const endpoint = baseUrl ? new URL('/api/users/me', baseUrl) : '/api/users/me'
   const token = await user.getIdToken()
   const response = await fetch(endpoint, {
     headers: { Authorization: `Bearer ${token}` },
