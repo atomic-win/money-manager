@@ -4,6 +4,7 @@ Follow the root [AGENTS.md](../../AGENTS.md).
 Use [go-api](../../.agents/skills/go-api/SKILL.md) for framework practices;
 the [PLAN](PLAN.md) holds agreed endpoint and persistence behavior.
 For Firestore changes, also use [firestore-data](../../.agents/skills/firestore-data/SKILL.md).
+For handler and persistence tests, use [go-api-testing](../../.agents/skills/go-api-testing/SKILL.md).
 
 ## Project rules
 
@@ -26,6 +27,6 @@ For Firestore changes, also use [firestore-data](../../.agents/skills/firestore-
 ## Validation
 
 - Keep the requests in `bruno/` aligned with API changes; token values stay in Bruno's secret environment storage.
-- Keep tests beside the code they exercise. Handler tests live in `apis/users/` and `apis/account-groups/`. Route/auth tests stay in `apis/router/router_test.go`; startup tests in `main_test.go`.
+- Handler tests live in `apis/users/` and `apis/account-groups/`, with shared stubs in each package's `common_test.go`. Route/auth tests stay in `apis/router/router_test.go`; startup tests in `main_test.go`.
 - From the repository root, use `npm run format:backend` for fixes and `npm run lint:backend` to check `gofumpt`, `wsl_v5` and `go vet`. From this Go module, run focused `go test` selectors and `go build ./...`.
 - For storage changes, use the [Firestore emulator checks](README.md#setup-and-commands). Use unique documents and clean up only test-owned data; a skipped integration test does not validate persistence.
