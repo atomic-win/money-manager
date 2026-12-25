@@ -52,6 +52,7 @@ func (s *FirestoreUsers) Get(ctx context.Context, _ core.UserID) (core.User, err
 	if status.Code(err) == codes.NotFound {
 		return core.User{}, core.ErrUserNotFound
 	}
+
 	if err != nil {
 		return core.User{}, fmt.Errorf("get user: %w", err)
 	}
@@ -63,9 +64,11 @@ func userFromSnapshot(snapshot *firestore.DocumentSnapshot) (core.User, error) {
 	var document struct {
 		Profile *core.User `firestore:"profile"`
 	}
+
 	if err := snapshot.DataTo(&document); err != nil {
 		return core.User{}, fmt.Errorf("decode user: %w", err)
 	}
+
 	if document.Profile == nil {
 		return core.User{}, core.ErrUserNotFound
 	}
@@ -90,8 +93,11 @@ func (s *FirestoreUsers) Create(ctx context.Context, email, name string) (core.U
 	}
 
 	user := core.User{
-		UserID: core.UserID(id.String()), Email: email, Name: name,
-		PreferredCurrency: core.CurrencyUSD, PreferredLocale: core.LocaleENUS,
+		UserID:            core.UserID(id.String()),
+		Email:             email,
+		Name:              name,
+		PreferredCurrency: core.CurrencyUSD,
+		PreferredLocale:   core.LocaleENUS,
 	}
 
 	err = s.client.RunTransaction(ctx, func(_ context.Context, tx *firestore.Transaction) error {
