@@ -36,7 +36,7 @@ export function ApiCheck({ user }: { user: Pick<User, 'getIdToken'> }) {
         className="rounded-md border px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
         {loading ? 'Calling API...' : 'Test API connection'}
       </button>
-      {profile && <p className="break-all text-sm">API verified user: {profile.id}{profile.email && ` (${profile.email})`}</p>}
+      {profile && <p className="break-all text-sm">API verified user: {profile.userId}{profile.email && ` (${profile.email})`}</p>}
       {error && <Alert variant="destructive"><AlertTitle>API error</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
     </div>
   )

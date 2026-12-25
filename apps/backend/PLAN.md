@@ -10,11 +10,11 @@ one Vercel deployment and HTTPS origin with the web app.
 
 - `PATCH /api/users/me` accepts optional `preferredCurrency` (`USD`, `INR`) and `preferredLocale` (`en-US`, `en-IN`) enum values. Omitted fields remain unchanged; success returns 204 with no body. Empty updates and invalid fields return 400. Missing profiles return 404 and are never created by PATCH.
 - Firebase Admin verifies bearer ID tokens before business handlers run.
-- The preferences request struct belongs to the API layer only; core and infrastructure receive the authenticated `core.UserID` and individual currency/locale enum values, with zero values representing omitted fields. `Create` retains the full profile for initialization; `Get` needs only the typed UID.
-- `GET /api/users/me` returns `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale` as strings. Business APIs do not expose `HEAD`; `/api/healthz` retains it for health checks.
-- `id` is the Firebase UID, modeled internally as the named string type `core.UserID` and serialized as a JSON string; there is no separate UUID and no first/last/full-name split.
+- `Get` and `UpdatePreferences` take request context and the `userId` claim as `core.UserID`. The verifier supplies an empty placeholder when the claim is absent. The preferences request struct belongs to the API layer only; `UpdatePreferences` takes individual currency/locale enums, with zero values representing omitted fields.
+- `GET /api/users/me` returns `userId`, `email`, `name`, `preferredCurrency`, and `preferredLocale` as strings. Business APIs do not expose `HEAD`; `/api/healthz` retains it for health checks.
+- `core.UserID` is the immutable UUIDv7 generated at user creation. The verified Firebase UID travels only in request context to select the Firestore document; it is not a core field or API identifier.
 - All persisted entries are user-scoped fields of `users/{uid}`. `profile` is an embedded map; `account-groups`, `accounts`, and similar arrays of maps are planned fields, not subcollections or currently implemented features.
-- First access creates a missing profile map with verified email/name, currency `USD`, and locale `en-US`, preserving sibling fields even when the containing user document already exists. Flat legacy profiles are not migrated.
+- For a missing profile, the GET handler extracts email/name from the verified claims map returned by the verifier. `Create` generates a UUIDv7 and persists it alongside those values with currency `USD` and locale `en-US`, preserving sibling fields even when the containing user document already exists. Flat legacy profiles are not migrated.
 - Each logical entry has `createdAt` and `updatedAt`; no timestamps are added to the containing user document. Profile creation sets both with Firestore server time. PATCH compares supplied values transactionally and refreshes only `updatedAt` when something changes; unchanged requests return 204 without writing. Reads do not modify timestamps. API responses remain unchanged.
 - Existing profile values are authoritative on subsequent reads and are not overwritten from claims or defaults.
 - Core exposes separate read-only `Get` and create-if-absent `Create` operations. The GET API orchestrates them and re-reads on a concurrent creation conflict. Creation uses a Firestore transaction and SDK retries; storage errors remain explicit rather than returning an unpersisted default profile.
@@ -40,6 +40,6 @@ one Vercel deployment and HTTPS origin with the web app.
 
 Future API resources include account-groups, accounts, transactions, categories,
 and category-tags; their detailed contracts are not yet specified or implemented.
-Editing identity fields, name splitting, separate user IDs, and workbook storage
+Editing identity fields, name splitting, and workbook storage
 remain outside the implemented scope. Record newly agreed behavior here before
 extending the API, and keep the [root plan](../../PLAN.md) consistent for cross-app work.

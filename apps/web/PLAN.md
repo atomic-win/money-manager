@@ -14,7 +14,7 @@ cross-app architecture and the [backend plan](../backend/PLAN.md) for profile st
 
 - Google sign-in gates dashboard routes; local development uses simulated Firebase Auth login.
 - Workbooks and filters are isolated in browser storage by Firebase UID. Signing out clears visible account state without deleting that account's saved data.
-- The API connection check calls `GET /api/users/me` with a current Firebase ID token and validates `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale` as strings.
+- The API connection check calls `GET /api/users/me` with a current Firebase ID token and validates `userId`, `email`, `name`, `preferredCurrency`, and `preferredLocale` as strings. `userId` must be a UUIDv7.
 - Profile types and runtime validation restrict currency to `USD` / `INR` and locale to `en-US` / `en-IN`. The backend exposes PATCH updates; no preference editor UI is currently in scope.
 - The API owns Firestore user-profile persistence; the browser does not read or write Firestore directly.
 - Use relative API URLs in production and previews. Local Vite development retains the emulator API origin and optional development override.

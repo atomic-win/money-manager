@@ -54,7 +54,7 @@ origin, and remove either preference field from the PATCH body to update only on
 
 ```json
 {
-  "id": "firebase-uid",
+  "userId": "01941f29-7c00-7abc-8def-0123456789ab",
   "email": "alice@example.com",
   "name": "Alice",
   "preferredCurrency": "USD",
@@ -63,9 +63,10 @@ origin, and remove either preference field from the PATCH body to update only on
 ```
 
 All fields are strings and are always included. Currency is an enum (`USD`, `INR`),
-and locale is an enum (`en-US`, `en-IN`). `id` comes from the verified
-Firebase UID. The document path is `users/{uid}`; its `profile` map stores the other
-four fields and audit timestamps, not a separate ID. Missing profiles are created
+and locale is an enum (`en-US`, `en-IN`). The backend generates `userId` once
+as a UUIDv7. Only Firestore uses the verified Firebase UID from request context
+to select `users/{uid}`. Its `profile` map stores all fields plus audit timestamps. Profiles
+without a valid `userId` are rejected, not migrated. Missing profiles are created
 in a Firestore transaction using verified email/name and default preferences.
 Existing profiles are returned without refreshing or overwriting their fields from token claims.
 Absent email/name claims initialize empty strings.
@@ -75,6 +76,7 @@ Absent email/name claims initialize empty strings.
 ```text
 users/{uid} (document)
   profile (map)
+    userId (UUIDv7 string)
     email
     name
     preferredCurrency
@@ -94,8 +96,10 @@ yet. Profile writes preserve sibling fields. Existing flat profiles are not
 migrated or read as profiles; GET initializes a fresh nested profile from identity
 and defaults without deleting the old fields.
 
-The API coordinates separate store operations: read-only `Get` by UID, then
-`Create` from the verified identity only when missing. If another request creates
+The API first calls read-only `Get` with the verified context. Only if the profile is
+missing does the handler extract email and name from the
+verified token claims for `Create`. The store generates the UUIDv7 once before
+starting the transaction. If another request creates
 the document first, the handler reads that existing profile instead of overwriting it.
 
 Missing/invalid credentials return 401. Authentication service failures and profile

@@ -19,7 +19,8 @@ test('requires login on deep links, persists sessions, and isolates account data
   const response = await profileResponse
   expect(response.status()).toBe(200)
   expect(await response.json()).toEqual({
-    id: expect.any(String), email: alice, name: expect.any(String),
+    email: alice, name: expect.any(String),
+    userId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
     preferredCurrency: 'USD', preferredLocale: 'en-US',
   })
   await expect(page.getByText(/API verified user:/)).toContainText(alice)

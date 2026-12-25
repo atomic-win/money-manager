@@ -13,7 +13,7 @@ var (
 type UserID string
 
 type User struct {
-	ID                UserID   `json:"id" firestore:"-"`
+	UserID            UserID   `json:"userId" firestore:"userId"`
 	Email             string   `json:"email" firestore:"email"`
 	Name              string   `json:"name" firestore:"name"`
 	PreferredCurrency Currency `json:"preferredCurrency" firestore:"preferredCurrency"`
@@ -22,7 +22,7 @@ type User struct {
 
 type UserStore interface {
 	Get(context.Context, UserID) (User, error)
-	Create(context.Context, Profile) (User, error)
+	Create(ctx context.Context, email, name string) (User, error)
 
 	// Empty currency or locale leaves that preference unchanged.
 	UpdatePreferences(context.Context, UserID, Currency, Locale) error

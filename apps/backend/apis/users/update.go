@@ -19,9 +19,9 @@ type updatePreferencesRequest struct {
 
 func UpdatePreferences(store core.UserStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		profile, ok := middleware.Profile(c)
+		claims, ok := middleware.Claims(c)
 		if !ok {
-			slog.Error("Authenticated profile missing from request context")
+			slog.Error("Verified claims missing from request context")
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Authentication middleware is not configured correctly."})
 			return
 		}
@@ -44,7 +44,8 @@ func UpdatePreferences(store core.UserStore) gin.HandlerFunc {
 			return
 		}
 
-		if err := store.UpdatePreferences(c.Request.Context(), profile.UID, preferences.PreferredCurrency, preferences.PreferredLocale); err != nil {
+		userID, _ := claims["userId"].(string)
+		if err := store.UpdatePreferences(c.Request.Context(), core.UserID(userID), preferences.PreferredCurrency, preferences.PreferredLocale); err != nil {
 			if errors.Is(err, core.ErrUserNotFound) {
 				c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "User profile not found."})
 				return
