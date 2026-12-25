@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "Money Manager",
+    "slug": "money-manager-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "scheme": "atomicwin-money-manager",
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-local-authentication",
+      "expo-sharing",
+      "expo-font"
+    ],
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "versionCode": 2,
+      "allowBackup": false,
+      "package": "com.atomicwin.moneymanager",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "8b515062-f544-47fd-8316-302e51fa18ea"
+      }
+    },
+    "owner": "atomic-win"
+  }
+}

@@ -2,7 +2,8 @@
 
 ## Scope
 
-- `apps/web` is the React/Vite npm workspace; `apps/backend` is a separate Go module. Root scripts coordinate them; Firebase configuration and emulator data are shared at the root.
+- `apps/web` (React/Vite) and `apps/mobile` (Expo) share the root npm lockfile; `apps/backend` is a separate Go module. Firebase configuration and emulators serve web and backend only.
+- For Android changes, read the [mobile guidance](apps/mobile/AGENTS.md) and [mobile plan](apps/mobile/PLAN.md). Run `npm run test:mobile`, `npm run lint:mobile`, and `npm run typecheck:mobile` separately.
 - Read the applicable [web](apps/web/AGENTS.md) or [backend](apps/backend/AGENTS.md) guidance and relevant [plan](PLAN.md) before changes.
 - Use [repository-change](.agents/skills/repository-change/SKILL.md) for shared development practices and [maintain-docs](.agents/skills/maintain-docs/SKILL.md) when updating documentation.
 
