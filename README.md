@@ -126,6 +126,9 @@ remain ephemeral and do not load or overwrite this development data.
 
 ## Deploy to Vercel
 
+Only pushes to `main` trigger automatic Vercel deployments. Other branches and
+pull requests do not get automatic previews. Manual deployments remain available.
+
 1. In [Vercel](https://vercel.com/new), import the GitHub repository **once**.
    Leave Root Directory at the repository root (`./`), not either app folder.
    Leave project-wide build, install, and output overrides unset. The root
@@ -180,7 +183,7 @@ variables. Use `npm run dev:backend` only for emulators;
 for real Firebase locally, set server variables yourself and run `go run .` inside
 `apps/backend`.
 
-Each preview uses its own deployment's API. For preview sign-in, authorize the
+Each manual preview uses its own deployment's API. For preview sign-in, authorize the
 intended preview hostname in Firebase. Use separate Firebase credentials for
 trusted previews rather than exposing production credentials to preview builds.
 
