@@ -9,7 +9,8 @@ at a time, preferably with objective choices.
 
 Deliver one complete Android APK after all agreed features are implemented. The milestones
 below organize development internally; they are not intermediate APK deliveries.
-The user has linked the repository to Expo and will build the APK through the Expo portal.
+The original repository was linked to Expo. For portal builds from the monorepo,
+connect the money-manager repository and set the app root to `apps/mobile`.
 Do not initiate CLI/cloud builds; the initially started build was canceled at the user's request.
 
 ## Product and project

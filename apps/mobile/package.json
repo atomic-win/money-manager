@@ -1,5 +1,5 @@
 {
-  "name": "money-manager-app",
+  "name": "@money-manager/mobile",
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "@typescript-eslint/parser": "^8.73.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
     "typescript": "~6.0.3"

@@ -1,9 +1,10 @@
 # Money Manager
 
-A monorepo with a Vite web app and Go API deployed together on Vercel:
+A Vite web app and Go API deploy together on Vercel. The offline Android app builds separately with EAS.
 
 ```text
 apps/web/         React + Vite dashboard and browser tests
+apps/mobile/      Expo + React Native Android app
 apps/backend/     Gin backend with Firebase ID token verification
 firebase.json     Shared local Auth, Firestore, and Emulator UI configuration
 firestore.rules  Denies direct browser access to Firestore
@@ -15,6 +16,7 @@ firestore.rules  Denies direct browser access to Firestore
 | --- | --- | --- | --- |
 | Repository | [README.md](README.md) | [AGENTS.md](AGENTS.md) | [PLAN.md](PLAN.md) |
 | Web | [README.md](apps/web/README.md) | [AGENTS.md](apps/web/AGENTS.md) | [PLAN.md](apps/web/PLAN.md) |
+| Mobile | [README.md](apps/mobile/README.md) | [AGENTS.md](apps/mobile/AGENTS.md) | [PLAN.md](apps/mobile/PLAN.md) |
 | Backend | [README.md](apps/backend/README.md) | [AGENTS.md](apps/backend/AGENTS.md) | [PLAN.md](apps/backend/PLAN.md) |
 
 READMEs cover setup and usage; plans describe requirements and implementation
@@ -194,6 +196,9 @@ enforce ownership in every handler. Direct browser access remains denied.
 
 ```sh
 npm test            # Web unit tests and Go tests
+npm run test:mobile # Android app unit tests
+npm run lint:mobile
+npm run typecheck:mobile
 npm run lint       # Web lint and go vet
 npm run build      # Web production build and Go binary
 npm run test:e2e    # Auth/Firestore emulators + web + Go + Playwright

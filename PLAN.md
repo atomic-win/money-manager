@@ -7,6 +7,7 @@ dashboard, Firebase login, and Firestore-backed current-user endpoint are implem
 
 ## Agreed architecture
 
+- `apps/mobile`: offline Android app with on-device storage, independent of Firebase and the Go API.
 - `apps/web`: authenticated, browser-local workbook analysis with shared date filters, EMA, charts, and expense drill-downs.
 - `apps/backend`: Gin HTTP routes, Firebase ID-token verification, and Firestore user-profile storage.
 - `GET /api/users/me` returns string fields `id`, `email`, `name`, `preferredCurrency`, and `preferredLocale`. The ID is the Firebase UID, not a separate UUID.
@@ -31,6 +32,7 @@ dashboard, Firebase login, and Firestore-backed current-user endpoint are implem
 
 - [Web plan](apps/web/PLAN.md): detailed workbook requirements, calculation rules, UI behavior, and implementation history, preserved from the former root `plan.md`.
 - [Backend plan](apps/backend/PLAN.md): identity, profile storage, endpoint behavior, and implementation status.
+- [Mobile plan](apps/mobile/PLAN.md): Android requirements, implementation history, and APK delivery.
 
 ## Remaining scope
 

@@ -10,6 +10,8 @@ Expo ships breaking changes every SDK release. APIs you remember are likely rena
 
 ## Commands
 
+Install dependencies at the repository root with `npm ci`. Run Expo commands below from `apps/mobile`. Keep the lockfile at the root.
+
 Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
 
 ```bash
