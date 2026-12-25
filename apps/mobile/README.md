@@ -19,3 +19,5 @@ from the repository root. Run Expo-specific commands from `apps/mobile`.
 Keep the existing EAS project in `app.json`. For Expo portal builds, connect
 the monorepo, select the branch containing this workspace, set the app root to
 `apps/mobile`, and use the Android `preview` profile in `eas.json` for an APK.
+The profile pins Node.js 24.13.1 to meet the Firebase engine requirements
+in the shared npm lockfile.
