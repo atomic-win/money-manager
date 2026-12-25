@@ -21,7 +21,10 @@
     "test:mobile": "npm run test --workspace @money-manager/mobile --",
     "test:backend": "cd apps/backend && go test ./...",
     "test:e2e": "firebase emulators:exec --only auth,firestore --project demo-money-manager \"npm run test:e2e --workspace @money-manager/web\"",
-    "lint": "npm run lint --workspace @money-manager/web && cd apps/backend && go vet ./...",
+    "golangci-lint": "cd apps/backend && go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0",
+    "format:backend": "npm run golangci-lint -- fmt ./... && npm run golangci-lint -- run --fix ./...",
+    "lint": "npm run lint --workspace @money-manager/web && npm run lint:backend",
+    "lint:backend": "npm run golangci-lint -- run ./... && cd apps/backend && go vet ./...",
     "lint:mobile": "npm run lint --workspace @money-manager/mobile",
     "typecheck": "npm run typecheck --workspace @money-manager/web",
     "typecheck:mobile": "npm run typecheck --workspace @money-manager/mobile"

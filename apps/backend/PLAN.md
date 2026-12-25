@@ -5,6 +5,8 @@
 The authenticated current-user endpoint, transactional Firestore profile creation,
 and enum-validated preference updates are implemented. The Go service shares
 one Vercel deployment and HTTPS origin with the web app.
+Local and pull request checks enforce Go formatting and whitespace with
+`gofumpt` and `wsl_v5` alongside `go vet`.
 
 ## Agreed behavior
 

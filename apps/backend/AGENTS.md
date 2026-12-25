@@ -10,7 +10,7 @@ For Firestore changes, also use [firestore-data](../../.agents/skills/firestore-
 - Wire dependencies in `main.go`, HTTP in `apis/`, plain models/contracts in `core/`, and Firebase/Firestore in `infra/`. No Gin or Firebase SDK imports in core; use narrow verifier/store interfaces.
 - The preferences request model lives in `apis/users/update.go`. Pass context and the `userId` claim as `core.UserID` to `Get` and `UpdatePreferences`. The verifier defaults missing IDs to an empty string. `UpdatePreferences` also takes `core.Currency` and `core.Locale`; empty enum values mean omitted fields.
 - Use `core.UserID` only for the application UUIDv7. Keep Firebase UID out of core models, method arguments, and API responses.
-- Separate logical steps with one blank line in Go code and tests. Keep related statements and assignment/error-check pairs together; format with `gofmt`.
+- Separate logical steps with one blank line in Go code and tests. Keep related statements and assignment/error-check pairs together. Write multiline struct literals with one field per line; review this manually because `gofumpt` aligns fields but does not always split them.
 - Register business routes on authenticated `/api`. Keep health public and CORS preflight before auth. Only `/api/healthz` supports `HEAD`, not normal APIs.
 - The verifier puts only the Firebase UID in request context and returns verified claims separately. Propagate that context to storage to select `users/{uid}`. Never use query/body IDs. Preserve Firestore transaction retries.
 - On a missing user, the GET handler passes context and verified email/name to `Create`. Persistence generates the UUIDv7 before the transaction. Do not pass raw claims to persistence.
@@ -26,5 +26,5 @@ For Firestore changes, also use [firestore-data](../../.agents/skills/firestore-
 
 - Keep the requests in `bruno/` aligned with API changes; token values stay in Bruno's secret environment storage.
 - Route/auth tests: `apis/router_test.go`; startup tests: `main_test.go`; persistence/concurrency tests: `infra/users_test.go`.
-- From this Go module, format changed files, run focused `go test` selectors, then `go vet ./...` and `go build ./...`.
+- From the repository root, use `npm run format:backend` for fixes and `npm run lint:backend` to check `gofumpt`, `wsl_v5` and `go vet`. From this Go module, run focused `go test` selectors and `go build ./...`.
 - For storage changes, use the [Firestore emulator checks](README.md#setup-and-commands). Use unique documents and clean up only test-owned data; a skipped integration test does not validate persistence.

@@ -29,8 +29,10 @@ func run() error {
 	}
 
 	var origins []string
+
 	if os.Getenv("VERCEL") != "1" {
 		var err error
+
 		origins, err = middleware.ParseOrigins(os.Getenv("ALLOWED_ORIGINS"))
 		if err != nil {
 			return err
@@ -46,6 +48,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
+
 	defer func() {
 		if err := userStore.Close(); err != nil {
 			slog.Error("Could not close Firestore client", "error", err)
@@ -58,6 +61,7 @@ func run() error {
 	}
 
 	gin.SetMode(gin.ReleaseMode)
+
 	server := &http.Server{
 		Addr:              ":" + port,
 		Handler:           apis.NewRouter(authClient, userStore, origins),
@@ -68,6 +72,7 @@ func run() error {
 	}
 
 	slog.Info("Starting API", "port", port, "project", projectID)
+
 	return server.ListenAndServe()
 }
 

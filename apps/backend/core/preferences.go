@@ -14,6 +14,7 @@ const (
 
 func (c *Currency) UnmarshalJSON(data []byte) error {
 	var value string
+
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
@@ -36,6 +37,7 @@ const (
 
 func (l *Locale) UnmarshalJSON(data []byte) error {
 	var value string
+
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}

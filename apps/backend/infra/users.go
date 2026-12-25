@@ -122,7 +122,6 @@ func (s *FirestoreUsers) Create(ctx context.Context, email, name string) (core.U
 			},
 		}, firestore.MergeAll)
 	})
-
 	if err != nil {
 		return core.User{}, fmt.Errorf("create user: %w", err)
 	}
@@ -167,6 +166,7 @@ func (s *FirestoreUsers) UpdatePreferences(ctx context.Context, _ core.UserID, c
 		}
 
 		updates = append(updates, firestore.Update{Path: "profile.updatedAt", Value: firestore.ServerTimestamp})
+
 		return tx.Update(ref, updates)
 	})
 

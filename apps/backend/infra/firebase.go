@@ -18,6 +18,7 @@ type FirebaseAuth struct {
 
 func newFirebaseApp(ctx context.Context, projectID, credentialsJSON string) (*firebase.App, error) {
 	var options []option.ClientOption
+
 	if credentialsJSON != "" {
 		options = append(options, option.WithCredentialsJSON([]byte(credentialsJSON)))
 	}
@@ -52,6 +53,7 @@ func (a *FirebaseAuth) VerifyIDToken(ctx context.Context, raw string) (context.C
 	if token.Claims == nil {
 		token.Claims = make(map[string]any)
 	}
+
 	if _, ok := token.Claims["userId"]; !ok {
 		token.Claims["userId"] = ""
 	}

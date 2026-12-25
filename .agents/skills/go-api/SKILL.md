@@ -11,4 +11,4 @@ description: Implement and validate HTTP APIs and persistence boundaries in Go p
 4. Propagate request contexts to downstream calls. Derive resource ownership from authenticated identity and preserve transaction/retry semantics.
 5. Map failures to explicit HTTP responses; log internal context without exposing credentials or implementation details. Keep serialization and consumers consistent.
 6. Add focused handler tests and integration tests for changed persistence behavior. Use isolated test data and clean up only those resources.
-7. Format with `gofmt`; from the relevant Go module, run targeted `go test`, `go vet ./...`, and `go build ./...`. Use race detection for concurrency changes; skipped integration tests do not validate persistence.
+7. Use the project's formatter and lint checks, defaulting to `gofmt` when no formatter is configured. From the relevant Go module, run targeted `go test`, `go vet ./...`, and `go build ./...`. Use race detection for concurrency changes; skipped integration tests do not validate persistence.
