@@ -1,0 +1,25 @@
+meta {
+  name: Reorder account group
+  type: http
+  seq: 8
+}
+
+patch {
+  url: {{baseUrl}}/api/account-groups/{{accountGroupId}}
+  body: json
+  auth: bearer
+}
+
+headers {
+  Content-Type: application/json
+}
+
+auth:bearer {
+  token: {{firebaseIdToken}}
+}
+
+body:json {
+  {
+    "order": "0.5"
+  }
+}

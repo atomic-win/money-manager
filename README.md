@@ -42,8 +42,9 @@ Firebase ID token; Go verifies it and returns
 `userId` is a UUIDv7 generated once by the backend.
 Profiles are stored as a `profile` map inside the
 Firestore document `users/{uid}`, with per-profile `createdAt` and `updatedAt`
-timestamps that are not included in the API response. Other user-scoped entries
-will be sibling fields; no account arrays are created yet. Flat legacy profiles
+timestamps that are not included in the API response. The backend also exposes
+[account group APIs](apps/backend/README.md#account-groups) backed by an independent
+`account-groups` subcollection under the same user path. Flat legacy profiles
 are not migrated. See the [storage layout](apps/backend/README.md#firestore-layout).
 A missing profile is created from verified email/name claims with `USD` and
 `en-US` preferences; existing profiles are returned without being overwritten.
@@ -192,7 +193,8 @@ trusted previews rather than exposing production credentials to preview builds.
 Firestore starts with `npm run emulators`. `npm run dev:backend` connects the Go
 user store using project ID `demo-money-manager` and
 `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080`. In production, create the default Firestore
-database and grant the backend identity permission to read, create, and update user documents.
+database and grant the backend identity permission to read, create, and update
+user data and delete account group documents.
 The server SDK bypasses Firestore Security Rules, so use the verified UID to
 enforce ownership in every handler. Direct browser access remains denied.
 

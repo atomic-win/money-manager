@@ -7,6 +7,7 @@ require (
 	firebase.google.com/go/v4 v4.23.0
 	github.com/gin-gonic/gin v1.12.0
 	github.com/google/uuid v1.6.0
+	github.com/shopspring/decimal v1.4.0
 	google.golang.org/api v0.311.0
 	google.golang.org/grpc v1.85.0
 )

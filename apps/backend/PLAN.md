@@ -3,7 +3,7 @@
 ## Current status
 
 The authenticated current-user endpoint, transactional Firestore profile creation,
-and enum-validated preference updates are implemented. The Go service shares
+enum-validated preference updates and account group APIs are implemented. The Go service shares
 one Vercel deployment and HTTPS origin with the web app.
 Local and pull request checks enforce Go formatting and whitespace with
 `gofumpt` and `wsl_v5` alongside `go vet`.
@@ -15,7 +15,8 @@ Local and pull request checks enforce Go formatting and whitespace with
 - `Get` and `UpdatePreferences` take request context and the `userId` claim as `core.UserID`. The verifier supplies an empty placeholder when the claim is absent. The preferences request struct belongs to the API layer only; `UpdatePreferences` takes individual currency/locale enums, with zero values representing omitted fields.
 - `GET /api/users/me` returns `userId`, `email`, `name`, `preferredCurrency`, and `preferredLocale` as strings. Business APIs do not expose `HEAD`; `/api/healthz` retains it for health checks.
 - `core.UserID` is the immutable UUIDv7 generated at user creation. The verified Firebase UID travels only in request context to select the Firestore document; it is not a core field or API identifier.
-- All persisted entries are user-scoped fields of `users/{uid}`. `profile` is an embedded map; `account-groups`, `accounts`, and similar arrays of maps are planned fields, not subcollections or currently implemented features.
+- Account groups start empty in `users/{uid}/account-groups/{id}`, independent of the embedded `profile` map. Use document lookups by ID and transactional name and order queries without a separate metadata document. Account APIs are not implemented.
+- [Account group APIs](README.md#account-groups) support list, get, append, atomic rename/move via PATCH, and deletion. Store UUIDv7 group IDs, trimmed case-insensitively unique names, unique variable-length decimal strings in [0, 1] and per-entry timestamps. Creation appends and divides each index by the smallest power of ten covering the highest index. PATCH and DELETE never change other groups. When accounts are implemented, reject deletion of referenced groups with 409.
 - For a missing profile, the GET handler extracts email/name from the verified claims map returned by the verifier. `Create` generates a UUIDv7 and persists it alongside those values with currency `USD` and locale `en-US`, preserving sibling fields even when the containing user document already exists. Flat legacy profiles are not migrated.
 - Each logical entry has `createdAt` and `updatedAt`; no timestamps are added to the containing user document. Profile creation sets both with Firestore server time. PATCH compares supplied values transactionally and refreshes only `updatedAt` when something changes; unchanged requests return 204 without writing. Reads do not modify timestamps. API responses remain unchanged.
 - Existing profile values are authoritative on subsequent reads and are not overwritten from claims or defaults.
@@ -40,7 +41,7 @@ Local and pull request checks enforce Go formatting and whitespace with
 
 ## Remaining scope
 
-Future API resources include account-groups, accounts, transactions, categories,
+Future API resources include accounts, transactions, categories,
 and category-tags; their detailed contracts are not yet specified or implemented.
 Editing identity fields, name splitting, and workbook storage
 remain outside the implemented scope. Record newly agreed behavior here before

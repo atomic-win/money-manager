@@ -1,0 +1,15 @@
+meta {
+  name: Delete account group
+  type: http
+  seq: 9
+}
+
+delete {
+  url: {{baseUrl}}/api/account-groups/{{accountGroupId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{firebaseIdToken}}
+}

@@ -1,0 +1,15 @@
+meta {
+  name: Get account group
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/account-groups/{{accountGroupId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{firebaseIdToken}}
+}

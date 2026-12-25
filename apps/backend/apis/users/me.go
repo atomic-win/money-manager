@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/atomic-win/money-manager/apps/backend/apis"
 	"github.com/atomic-win/money-manager/apps/backend/apis/middleware"
 	"github.com/atomic-win/money-manager/apps/backend/core"
 	"github.com/gin-gonic/gin"
@@ -21,16 +22,16 @@ func Me(store core.UserStore) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
-		userID, _ := claims["userId"].(string)
+		userID := apis.UserID(c)
 
-		user, err := store.Get(ctx, core.UserID(userID))
+		user, err := store.Get(ctx, userID)
 		if errors.Is(err, core.ErrUserNotFound) {
 			email, _ := claims["email"].(string)
 			name, _ := claims["name"].(string)
 
 			user, err = store.Create(ctx, email, name)
 			if errors.Is(err, core.ErrUserAlreadyExists) {
-				user, err = store.Get(ctx, core.UserID(userID))
+				user, err = store.Get(ctx, userID)
 			}
 		}
 
