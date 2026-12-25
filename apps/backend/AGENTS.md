@@ -4,6 +4,7 @@ Follow the root [AGENTS.md](../../AGENTS.md).
 Use [go-api](../../.agents/skills/go-api/SKILL.md) for framework practices;
 the [PLAN](PLAN.md) holds agreed endpoint and persistence behavior.
 For Firestore changes, also use [firestore-data](../../.agents/skills/firestore-data/SKILL.md).
+For handler and persistence tests, use [go-api-testing](../../.agents/skills/go-api-testing/SKILL.md).
 
 ## Project rules
 
@@ -21,10 +22,11 @@ For Firestore changes, also use [firestore-data](../../.agents/skills/firestore-
 - `PATCH /api/users/me` updates only supplied preferences and returns 204. Use `core.Currency` (`USD`, `INR`) and `core.Locale` (`en-US`, `en-IN`) enums. Reject empty/invalid updates with 400; return 404 for missing documents without creating them. Preserve omitted fields and unrelated data with atomic field updates.
 - Keep JSON/Firestore tags and frontend contracts aligned. Preserve no-store headers, existing authentication/CORS behavior, and generic client errors with internal server logging.
 - Reuse existing environment configuration and Firebase initialization. Never enable Auth or Firestore emulators on Vercel.
+- Store [account groups](README.md#account-groups) at `users/{uid}/account-groups/{id}`, independently of profile creation. Query names and orders inside the write transaction without a separate metadata document. Keep names and orders unique. Use `decimal.Decimal` in core and canonical unpadded strings in [0, 1] at JSON and Firestore boundaries. Redistribute orders only on creation; use server timestamps only for changed groups. Run `TestAccountGroups` with the Firestore emulator.
 
 ## Validation
 
 - Keep the requests in `bruno/` aligned with API changes; token values stay in Bruno's secret environment storage.
-- Route/auth tests: `apis/router_test.go`; startup tests: `main_test.go`; persistence/concurrency tests: `infra/users_test.go`.
+- Handler tests live in `apis/users/` and `apis/account-groups/`, with shared stubs in each package's `common_test.go`. Route/auth tests stay in `apis/router/router_test.go`; startup tests in `main_test.go`.
 - From the repository root, use `npm run format:backend` for fixes and `npm run lint:backend` to check `gofumpt`, `wsl_v5` and `go vet`. From this Go module, run focused `go test` selectors and `go build ./...`.
 - For storage changes, use the [Firestore emulator checks](README.md#setup-and-commands). Use unique documents and clean up only test-owned data; a skipped integration test does not validate persistence.

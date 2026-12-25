@@ -1,0 +1,25 @@
+meta {
+  name: Rename account group
+  type: http
+  seq: 7
+}
+
+patch {
+  url: {{baseUrl}}/api/account-groups/{{accountGroupId}}
+  body: json
+  auth: bearer
+}
+
+headers {
+  Content-Type: application/json
+}
+
+auth:bearer {
+  token: {{firebaseIdToken}}
+}
+
+body:json {
+  {
+    "name": "Bank accounts"
+  }
+}

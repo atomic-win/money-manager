@@ -8,8 +8,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/atomic-win/money-manager/apps/backend/apis"
 	"github.com/atomic-win/money-manager/apps/backend/apis/middleware"
+	"github.com/atomic-win/money-manager/apps/backend/apis/router"
 	"github.com/atomic-win/money-manager/apps/backend/infra"
 	"github.com/gin-gonic/gin"
 )
@@ -64,7 +64,7 @@ func run() error {
 
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           apis.NewRouter(authClient, userStore, origins),
+		Handler:           router.New(authClient, userStore, userStore.AccountGroups(), origins),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

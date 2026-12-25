@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/atomic-win/money-manager/apps/backend/apis"
 	"github.com/atomic-win/money-manager/apps/backend/apis/middleware"
 	"github.com/atomic-win/money-manager/apps/backend/core"
 	"github.com/gin-gonic/gin"
@@ -19,8 +20,7 @@ type updatePreferencesRequest struct {
 
 func UpdatePreferences(store core.UserStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		claims, ok := middleware.Claims(c)
-		if !ok {
+		if _, ok := middleware.Claims(c); !ok {
 			slog.Error("Verified claims missing from request context")
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Authentication middleware is not configured correctly."})
 
@@ -47,8 +47,7 @@ func UpdatePreferences(store core.UserStore) gin.HandlerFunc {
 			return
 		}
 
-		userID, _ := claims["userId"].(string)
-		if err := store.UpdatePreferences(c.Request.Context(), core.UserID(userID), preferences.PreferredCurrency, preferences.PreferredLocale); err != nil {
+		if err := store.UpdatePreferences(c.Request.Context(), apis.UserID(c), preferences.PreferredCurrency, preferences.PreferredLocale); err != nil {
 			if errors.Is(err, core.ErrUserNotFound) {
 				c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "User profile not found."})
 				return
