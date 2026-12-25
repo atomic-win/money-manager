@@ -70,6 +70,7 @@ func TestMeRequiresVerifiedIdentity(t *testing.T) {
 			calls := 0
 			store := userStoreStub{get: func(ctx context.Context, userID core.UserID) (core.User, error) {
 				calls++
+
 				if tc.status != http.StatusOK || userID != "" || ctx.Value(verifiedKey{}) != true {
 					t.Fatal("unexpected or unverified store access")
 				}
@@ -79,18 +80,21 @@ func TestMeRequiresVerifiedIdentity(t *testing.T) {
 
 			req := httptest.NewRequest(http.MethodGet, "/api/users/me?uid=someone-else", nil)
 			req.Header.Set("Authorization", tc.header)
+
 			res := httptest.NewRecorder()
 			NewRouter(verifier, store, []string{"https://web.example.com"}).ServeHTTP(res, req)
 
 			if res.Code != tc.status {
 				t.Fatalf("status = %d, want %d: %s", res.Code, tc.status, res.Body)
 			}
+
 			if res.Header().Get("Cache-Control") != "no-store" {
 				t.Fatal("authenticated responses must not be cached")
 			}
 
 			if tc.status == http.StatusOK {
 				var got map[string]string
+
 				if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil {
 					t.Fatal(err)
 				}
@@ -131,6 +135,7 @@ func TestCORS(t *testing.T) {
 			req.Header.Set("Origin", tc.origin)
 			req.Header.Set("Access-Control-Request-Method", "PATCH")
 			req.Header.Set("Access-Control-Request-Headers", "authorization,content-type")
+
 			res := httptest.NewRecorder()
 			NewRouter(verifier, nil, []string{"https://web.example.com"}).ServeHTTP(res, req)
 
@@ -142,9 +147,11 @@ func TestCORS(t *testing.T) {
 			if tc.status == http.StatusForbidden && allowed != "" {
 				t.Fatal("must not allow an unrecognized origin")
 			}
+
 			if tc.status != http.StatusForbidden && allowed != tc.origin {
 				t.Fatal("missing exact allowed origin")
 			}
+
 			if tc.status == http.StatusNoContent {
 				if res.Header().Get("Access-Control-Allow-Headers") != "Authorization, Content-Type" ||
 					res.Header().Get("Access-Control-Allow-Methods") != "GET, PATCH, OPTIONS" {
@@ -157,6 +164,7 @@ func TestCORS(t *testing.T) {
 
 func TestSameOriginPatch(t *testing.T) {
 	router := NewRouter(nil, nil, nil)
+
 	for _, tc := range []struct {
 		origin string
 		status int
@@ -169,6 +177,7 @@ func TestSameOriginPatch(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPatch, "/api/users/me", nil)
 		req.Host = "preview.example.com"
 		req.Header.Set("Origin", tc.origin)
+
 		res := httptest.NewRecorder()
 		router.ServeHTTP(res, req)
 
@@ -198,17 +207,20 @@ func TestAuthenticationUnavailable(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/api/users/me", nil)
 	req.Header.Set("Authorization", "Bearer valid")
+
 	res := httptest.NewRecorder()
 	NewRouter(verifier, nil, nil).ServeHTTP(res, req)
 
 	if res.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503: %s", res.Code, res.Body)
 	}
+
 	if res.Header().Get("WWW-Authenticate") != "" {
 		t.Fatal("a verifier outage must not challenge valid credentials")
 	}
 
 	var body map[string]string
+
 	if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
@@ -230,8 +242,10 @@ func TestAuthMiddlewareProtectsRouteGroup(t *testing.T) {
 	router := gin.New()
 	api := router.Group("/api", middleware.Auth(verifier))
 	handlerCalls := 0
+
 	api.POST("/example", func(c *gin.Context) {
 		handlerCalls++
+
 		claims, ok := middleware.Claims(c)
 		if !ok || claims["email"] != "alice@example.com" {
 			t.Fatal("handler did not receive the verified claims")
@@ -250,6 +264,7 @@ func TestAuthMiddlewareProtectsRouteGroup(t *testing.T) {
 	} {
 		req := httptest.NewRequest(http.MethodPost, "/api/example", nil)
 		req.Header.Set("Authorization", tc.header)
+
 		res := httptest.NewRecorder()
 		router.ServeHTTP(res, req)
 
@@ -271,6 +286,7 @@ func TestHealthRemainsPublic(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/api/healthz", nil)
 	req.Header.Set("Authorization", "Bearer invalid")
+
 	res := httptest.NewRecorder()
 	NewRouter(verifier, nil, nil).ServeHTTP(res, req)
 
@@ -314,6 +330,7 @@ func TestGinRouteCompatibility(t *testing.T) {
 	} {
 		req := httptest.NewRequest(tc.method, tc.path, nil)
 		req.Header.Set("Authorization", "Bearer valid")
+
 		res := httptest.NewRecorder()
 		router.ServeHTTP(res, req)
 
@@ -333,6 +350,7 @@ func TestMeReportsStoreFailure(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/api/users/me", nil)
 	req.Header.Set("Authorization", "Bearer valid")
+
 	res := httptest.NewRecorder()
 	NewRouter(verifier, store, nil).ServeHTTP(res, req)
 
@@ -364,9 +382,11 @@ func TestMeCreatesMissingUser(t *testing.T) {
 			store := userStoreStub{
 				get: func(ctx context.Context, userID core.UserID) (core.User, error) {
 					reads++
+
 					if string(userID) != claims["userId"] || ctx.Value(verifiedKey{}) != true {
 						t.Fatal("expected verified context and user ID from claims")
 					}
+
 					if reads == 1 {
 						return core.User{}, fmt.Errorf("lookup: %w", core.ErrUserNotFound)
 					}
@@ -375,6 +395,7 @@ func TestMeCreatesMissingUser(t *testing.T) {
 				},
 				create: func(ctx context.Context, email, name string) (core.User, error) {
 					creates++
+
 					if ctx.Value(verifiedKey{}) != true || email != want.Email || name != want.Name {
 						t.Fatalf("unexpected creation claims: %q, %q", email, name)
 					}
@@ -385,14 +406,17 @@ func TestMeCreatesMissingUser(t *testing.T) {
 
 			req := httptest.NewRequest(http.MethodGet, "/api/users/me?uid=someone-else", nil)
 			req.Header.Set("Authorization", "Bearer valid")
+
 			res := httptest.NewRecorder()
 			NewRouter(verifier, store, nil).ServeHTTP(res, req)
 
 			if res.Code != tc.status || reads != tc.reads || creates != 1 {
 				t.Fatalf("status=%d reads=%d creates=%d: %s", res.Code, reads, creates, res.Body)
 			}
+
 			if tc.status == http.StatusOK {
 				var got core.User
+
 				if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil || got != want {
 					t.Fatalf("unexpected profile: %+v, error: %v", got, err)
 				}
@@ -451,12 +475,15 @@ func TestPatchPreferences(t *testing.T) {
 			calls := 0
 			store := userStoreStub{updatePreferences: func(ctx context.Context, userID core.UserID, currency core.Currency, locale core.Locale) error {
 				calls++
+
 				if string(userID) != claims["userId"] || ctx.Value(verifiedKey{}) != true || currency != tc.currency || locale != tc.locale {
 					t.Fatalf("unexpected update: verified=%v currency=%q locale=%q", ctx.Value(verifiedKey{}), currency, locale)
 				}
+
 				if tc.status == http.StatusServiceUnavailable {
 					return fmt.Errorf("private database details")
 				}
+
 				if tc.status == http.StatusNotFound {
 					return fmt.Errorf("update failed: %w", core.ErrUserNotFound)
 				}
@@ -467,12 +494,14 @@ func TestPatchPreferences(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPatch, "/api/users/me?uid=someone-else", strings.NewReader(tc.body))
 			req.Header.Set("Authorization", tc.header)
 			req.Header.Set("Content-Type", "application/json")
+
 			res := httptest.NewRecorder()
 			NewRouter(verifier, store, nil).ServeHTTP(res, req)
 
 			if res.Code != tc.status {
 				t.Fatalf("status = %d, want %d: %s", res.Code, tc.status, res.Body)
 			}
+
 			if res.Header().Get("Cache-Control") != "no-store" {
 				t.Fatal("preference responses must not be cached")
 			}
@@ -481,17 +510,22 @@ func TestPatchPreferences(t *testing.T) {
 			if tc.status == http.StatusNoContent || tc.status == http.StatusServiceUnavailable || tc.status == http.StatusNotFound {
 				wantCalls = 1
 			}
+
 			if calls != wantCalls {
 				t.Fatalf("store calls = %d, want %d", calls, wantCalls)
 			}
+
 			if tc.status == http.StatusNoContent && res.Body.Len() != 0 {
 				t.Fatal("204 response must have no body")
 			}
+
 			if tc.status >= 400 {
 				var body map[string]string
+
 				if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil || body["error"] == "" {
 					t.Fatalf("expected explicit error response: %s", res.Body)
 				}
+
 				if strings.Contains(res.Body.String(), "private database details") {
 					t.Fatal("response leaked internal store error")
 				}

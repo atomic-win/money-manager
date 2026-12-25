@@ -10,6 +10,12 @@ Follow the root [local development guide](../../README.md#local-development).
 From the repository root, run `npm run emulators`, then `npm run dev:backend` in
 another terminal. The API listens on port 8081 by default.
 
+From the repository root, run `npm run format:backend` to apply Go formatting
+and whitespace fixes. Run `npm run lint:backend` to check without editing files.
+These commands use Go to download and cache the pinned golangci-lint version
+on first use; no global install is needed. The `backend-lint` pull request job
+runs the same check, including `go vet`.
+
 From `apps/backend`:
 
 ```sh

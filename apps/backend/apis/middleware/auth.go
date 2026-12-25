@@ -18,6 +18,7 @@ func Auth(verifier core.TokenVerifier) gin.HandlerFunc {
 		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
 			c.Header("WWW-Authenticate", "Bearer")
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "A Firebase ID token is required."})
+
 			return
 		}
 
@@ -26,12 +27,14 @@ func Auth(verifier core.TokenVerifier) gin.HandlerFunc {
 			if errors.Is(err, core.ErrAuthUnavailable) {
 				slog.Error("Could not fetch Firebase verification certificates", "error", err)
 				c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "Authentication is temporarily unavailable."})
+
 				return
 			}
 
 			slog.Warn("Firebase ID token verification failed")
 			c.Header("WWW-Authenticate", "Bearer")
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "The Firebase ID token is invalid or expired."})
+
 			return
 		}
 

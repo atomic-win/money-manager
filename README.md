@@ -200,7 +200,9 @@ npm test            # Web unit tests and Go tests
 npm run test:mobile # Android app unit tests
 npm run lint:mobile
 npm run typecheck:mobile
-npm run lint       # Web lint and go vet
+npm run lint       # Web and backend lint, including go vet
+npm run lint:backend   # Check Go formatting, whitespace and go vet
+npm run format:backend # Apply Go formatting and whitespace fixes
 npm run build      # Web production build and Go binary
 npm run test:e2e    # Auth/Firestore emulators + web + Go + Playwright
 ```

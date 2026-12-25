@@ -23,12 +23,15 @@ func UpdatePreferences(store core.UserStore) gin.HandlerFunc {
 		if !ok {
 			slog.Error("Verified claims missing from request context")
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Authentication middleware is not configured correctly."})
+
 			return
 		}
 
 		decoder := json.NewDecoder(c.Request.Body)
 		decoder.DisallowUnknownFields()
+
 		var preferences *updatePreferencesRequest
+
 		if err := decoder.Decode(&preferences); err != nil {
 			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "Invalid preference update. Use preferredCurrency (USD or INR) and/or preferredLocale (en-US or en-IN)."})
 			return
@@ -53,6 +56,7 @@ func UpdatePreferences(store core.UserStore) gin.HandlerFunc {
 
 			slog.Error("Could not update user preferences", "error", err)
 			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "User profile is temporarily unavailable."})
+
 			return
 		}
 

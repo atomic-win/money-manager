@@ -42,8 +42,10 @@ func ParseOrigins(value string) ([]string, error) {
 	}
 
 	var origins []string
+
 	for raw := range strings.SplitSeq(value, ",") {
 		origin := strings.TrimSpace(raw)
+
 		parsed, err := url.Parse(origin)
 		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" ||
 			parsed.User != nil || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" || strings.Contains(origin, "*") {

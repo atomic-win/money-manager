@@ -16,15 +16,18 @@ func Me(store core.UserStore) gin.HandlerFunc {
 		if !ok {
 			slog.Error("Verified claims missing from request context")
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Authentication middleware is not configured correctly."})
+
 			return
 		}
 
 		ctx := c.Request.Context()
 		userID, _ := claims["userId"].(string)
+
 		user, err := store.Get(ctx, core.UserID(userID))
 		if errors.Is(err, core.ErrUserNotFound) {
 			email, _ := claims["email"].(string)
 			name, _ := claims["name"].(string)
+
 			user, err = store.Create(ctx, email, name)
 			if errors.Is(err, core.ErrUserAlreadyExists) {
 				user, err = store.Get(ctx, core.UserID(userID))
@@ -34,6 +37,7 @@ func Me(store core.UserStore) gin.HandlerFunc {
 		if err != nil {
 			slog.Error("Could not load user profile", "error", err)
 			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "User profile is temporarily unavailable."})
+
 			return
 		}
 
