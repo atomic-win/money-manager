@@ -38,8 +38,9 @@ tokens themselves. `/api/healthz` remains public for readiness checks.
 
 Google login is required. **Test API connection** calls `GET /api/users/me` with a
 Firebase ID token; Go verifies it and returns
-`{ id, email, name, preferredCurrency, preferredLocale }`. All fields are strings;
-`id` is the Firebase UID. Profiles are stored as a `profile` map inside the
+`{ userId, email, name, preferredCurrency, preferredLocale }`. All fields are strings;
+`userId` is a UUIDv7 generated once by the backend.
+Profiles are stored as a `profile` map inside the
 Firestore document `users/{uid}`, with per-profile `createdAt` and `updatedAt`
 timestamps that are not included in the API response. Other user-scoped entries
 will be sibling fields; no account arrays are created yet. Flat legacy profiles
@@ -98,7 +99,7 @@ Run these commands from the repository root.
 
 5. Open `http://localhost:5173`, click **Continue with Google**, choose **Add new
    account**, and enter a test email. Click **Test API connection** to display the
-   UID returned by Go. The Google login is simulated; no real Google password,
+   UUIDv7 returned by Go. The Google login is simulated; no real Google password,
    Firebase project, or service-account credentials are needed.
 
 | Service | Local address |

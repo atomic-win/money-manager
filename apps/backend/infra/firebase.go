@@ -10,6 +10,8 @@ import (
 	"google.golang.org/api/option"
 )
 
+type firebaseUIDKey struct{}
+
 type FirebaseAuth struct {
 	client *auth.Client
 }
@@ -37,18 +39,22 @@ func NewFirebaseAuth(ctx context.Context, projectID, credentialsJSON string) (*F
 	return &FirebaseAuth{client: client}, nil
 }
 
-func (a *FirebaseAuth) VerifyIDToken(ctx context.Context, raw string) (core.Profile, error) {
+func (a *FirebaseAuth) VerifyIDToken(ctx context.Context, raw string) (context.Context, map[string]any, error) {
 	token, err := a.client.VerifyIDToken(ctx, raw)
 	if err != nil {
 		if auth.IsCertificateFetchFailed(err) {
-			return core.Profile{}, fmt.Errorf("%w: %w", core.ErrAuthUnavailable, err)
+			return ctx, nil, fmt.Errorf("%w: %w", core.ErrAuthUnavailable, err)
 		}
 
-		return core.Profile{}, fmt.Errorf("%w: %w", core.ErrInvalidToken, err)
+		return ctx, nil, fmt.Errorf("%w: %w", core.ErrInvalidToken, err)
 	}
 
-	email, _ := token.Claims["email"].(string)
-	name, _ := token.Claims["name"].(string)
+	if token.Claims == nil {
+		token.Claims = make(map[string]any)
+	}
+	if _, ok := token.Claims["userId"]; !ok {
+		token.Claims["userId"] = ""
+	}
 
-	return core.Profile{UID: core.UserID(token.UID), Email: email, Name: name}, nil
+	return context.WithValue(ctx, firebaseUIDKey{}, token.UID), token.Claims, nil
 }

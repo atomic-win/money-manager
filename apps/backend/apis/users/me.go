@@ -12,19 +12,22 @@ import (
 
 func Me(store core.UserStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		profile, ok := middleware.Profile(c)
+		claims, ok := middleware.Claims(c)
 		if !ok {
-			slog.Error("Authenticated profile missing from request context")
+			slog.Error("Verified claims missing from request context")
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Authentication middleware is not configured correctly."})
 			return
 		}
 
 		ctx := c.Request.Context()
-		user, err := store.Get(ctx, profile.UID)
+		userID, _ := claims["userId"].(string)
+		user, err := store.Get(ctx, core.UserID(userID))
 		if errors.Is(err, core.ErrUserNotFound) {
-			user, err = store.Create(ctx, profile)
+			email, _ := claims["email"].(string)
+			name, _ := claims["name"].(string)
+			user, err = store.Create(ctx, email, name)
 			if errors.Is(err, core.ErrUserAlreadyExists) {
-				user, err = store.Get(ctx, profile.UID)
+				user, err = store.Get(ctx, core.UserID(userID))
 			}
 		}
 

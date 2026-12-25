@@ -6,7 +6,7 @@ import { fetchProfile, type Profile } from '@/lib/api'
 
 vi.mock('@/lib/api', () => ({ fetchProfile: vi.fn() }))
 
-const profile: Profile = { id: 'alice', email: 'alice@example.com', name: 'Alice', preferredCurrency: 'USD', preferredLocale: 'en-US' }
+const profile: Profile = { userId: '01941f29-7c00-7abc-8def-0123456789ab', email: 'alice@example.com', name: 'Alice', preferredCurrency: 'USD', preferredLocale: 'en-US' }
 
 beforeEach(() => vi.resetAllMocks())
 
@@ -19,7 +19,7 @@ it('shows API errors and allows retrying with a verified profile', async () => {
   expect(screen.getByRole('alert')).toHaveTextContent('Network unavailable.')
   vi.mocked(fetchProfile).mockResolvedValueOnce(profile)
   await user.click(screen.getByRole('button', { name: 'Test API connection' }))
-  expect(screen.getByText('API verified user: alice (alice@example.com)')).toBeInTheDocument()
+  expect(screen.getByText(`API verified user: ${profile.userId} (alice@example.com)`)).toBeInTheDocument()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
@@ -34,6 +34,6 @@ it('aborts in-flight requests when the signed-in account component unmounts', as
   expect(signal?.aborted).toBe(false)
   unmount()
   expect(signal?.aborted).toBe(true)
-  await act(async () => complete({ ...profile, id: 'old-account' }))
-  expect(screen.queryByText(/old-account/)).not.toBeInTheDocument()
+  await act(async () => complete(profile))
+  expect(screen.queryByText(/API verified user:/)).not.toBeInTheDocument()
 })

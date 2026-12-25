@@ -16,15 +16,18 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type verifierFunc func(context.Context, string) (core.Profile, error)
+type verifierFunc func(context.Context, string) (map[string]any, error)
 
-func (f verifierFunc) VerifyIDToken(ctx context.Context, token string) (core.Profile, error) {
-	return f(ctx, token)
+type verifiedKey struct{}
+
+func (f verifierFunc) VerifyIDToken(ctx context.Context, token string) (context.Context, map[string]any, error) {
+	claims, err := f(ctx, token)
+	return context.WithValue(ctx, verifiedKey{}, true), claims, err
 }
 
 type userStoreStub struct {
 	get               func(context.Context, core.UserID) (core.User, error)
-	create            func(context.Context, core.Profile) (core.User, error)
+	create            func(context.Context, string, string) (core.User, error)
 	updatePreferences func(context.Context, core.UserID, core.Currency, core.Locale) error
 }
 
@@ -32,8 +35,8 @@ func (s userStoreStub) Get(ctx context.Context, userID core.UserID) (core.User, 
 	return s.get(ctx, userID)
 }
 
-func (s userStoreStub) Create(ctx context.Context, profile core.Profile) (core.User, error) {
-	return s.create(ctx, profile)
+func (s userStoreStub) Create(ctx context.Context, email, name string) (core.User, error) {
+	return s.create(ctx, email, name)
 }
 
 func (s userStoreStub) UpdatePreferences(ctx context.Context, userID core.UserID, currency core.Currency, locale core.Locale) error {
@@ -55,20 +58,20 @@ func TestMeRequiresVerifiedIdentity(t *testing.T) {
 		{"case insensitive scheme", "bearer valid", http.StatusOK},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			verifier := verifierFunc(func(_ context.Context, token string) (core.Profile, error) {
+			verifier := verifierFunc(func(_ context.Context, token string) (map[string]any, error) {
 				if token != "valid" {
-					return core.Profile{}, core.ErrInvalidToken
+					return nil, core.ErrInvalidToken
 				}
 
-				return core.Profile{UID: "verified-user", Email: "alice@example.com", Name: "Alice"}, nil
+				return map[string]any{"email": "alice@example.com", "name": "Alice"}, nil
 			})
 
-			want := core.User{ID: "verified-user", Email: "alice@example.com", Name: "Saved Alice", PreferredCurrency: core.CurrencyINR, PreferredLocale: core.LocaleENIN}
+			want := core.User{UserID: "01941f29-7c00-7abc-8def-0123456789ab", Email: "alice@example.com", Name: "Saved Alice", PreferredCurrency: core.CurrencyINR, PreferredLocale: core.LocaleENIN}
 			calls := 0
-			store := userStoreStub{get: func(_ context.Context, userID core.UserID) (core.User, error) {
+			store := userStoreStub{get: func(ctx context.Context, userID core.UserID) (core.User, error) {
 				calls++
-				if tc.status != http.StatusOK || userID != "verified-user" {
-					t.Fatalf("unexpected store access: %q", userID)
+				if tc.status != http.StatusOK || userID != "" || ctx.Value(verifiedKey{}) != true {
+					t.Fatal("unexpected or unverified store access")
 				}
 
 				return want, nil
@@ -93,7 +96,8 @@ func TestMeRequiresVerifiedIdentity(t *testing.T) {
 				}
 
 				if calls != 1 || !reflect.DeepEqual(got, map[string]string{
-					"id": string(want.ID), "email": want.Email, "name": want.Name,
+					"userId": string(want.UserID),
+					"email":  want.Email, "name": want.Name,
 					"preferredCurrency": string(want.PreferredCurrency), "preferredLocale": string(want.PreferredLocale),
 				}) {
 					t.Fatalf("unexpected profile: %+v", got)
@@ -118,9 +122,9 @@ func TestCORS(t *testing.T) {
 		{"allowed without token", "GET", "https://web.example.com", http.StatusUnauthorized},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			verifier := verifierFunc(func(context.Context, string) (core.Profile, error) {
+			verifier := verifierFunc(func(context.Context, string) (map[string]any, error) {
 				t.Fatal("preflight or unauthenticated request must not invoke the verifier")
-				return core.Profile{}, nil
+				return nil, nil
 			})
 
 			req := httptest.NewRequest(tc.method, "/api/users/me", nil)
@@ -188,8 +192,8 @@ func TestParseOrigins(t *testing.T) {
 }
 
 func TestAuthenticationUnavailable(t *testing.T) {
-	verifier := verifierFunc(func(context.Context, string) (core.Profile, error) {
-		return core.Profile{}, fmt.Errorf("verifier failed: %w", core.ErrAuthUnavailable)
+	verifier := verifierFunc(func(context.Context, string) (map[string]any, error) {
+		return nil, fmt.Errorf("verifier failed: %w", core.ErrAuthUnavailable)
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/users/me", nil)
@@ -215,12 +219,12 @@ func TestAuthenticationUnavailable(t *testing.T) {
 }
 
 func TestAuthMiddlewareProtectsRouteGroup(t *testing.T) {
-	verifier := verifierFunc(func(_ context.Context, token string) (core.Profile, error) {
+	verifier := verifierFunc(func(_ context.Context, token string) (map[string]any, error) {
 		if token != "valid" {
-			return core.Profile{}, core.ErrInvalidToken
+			return nil, core.ErrInvalidToken
 		}
 
-		return core.Profile{UID: "verified-user"}, nil
+		return map[string]any{"email": "alice@example.com"}, nil
 	})
 
 	router := gin.New()
@@ -228,9 +232,9 @@ func TestAuthMiddlewareProtectsRouteGroup(t *testing.T) {
 	handlerCalls := 0
 	api.POST("/example", func(c *gin.Context) {
 		handlerCalls++
-		profile, ok := middleware.Profile(c)
-		if !ok || profile.UID != "verified-user" {
-			t.Fatal("handler did not receive the verified profile")
+		claims, ok := middleware.Claims(c)
+		if !ok || claims["email"] != "alice@example.com" {
+			t.Fatal("handler did not receive the verified claims")
 		}
 
 		c.Status(http.StatusNoContent)
@@ -260,9 +264,9 @@ func TestAuthMiddlewareProtectsRouteGroup(t *testing.T) {
 }
 
 func TestHealthRemainsPublic(t *testing.T) {
-	verifier := verifierFunc(func(context.Context, string) (core.Profile, error) {
+	verifier := verifierFunc(func(context.Context, string) (map[string]any, error) {
 		t.Fatal("health checks must not verify tokens")
-		return core.Profile{}, nil
+		return nil, nil
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/healthz", nil)
@@ -288,11 +292,11 @@ func TestMeReportsMissingMiddleware(t *testing.T) {
 }
 
 func TestGinRouteCompatibility(t *testing.T) {
-	verifier := verifierFunc(func(context.Context, string) (core.Profile, error) {
-		return core.Profile{UID: "verified-user"}, nil
+	verifier := verifierFunc(func(context.Context, string) (map[string]any, error) {
+		return map[string]any{"email": "alice@example.com"}, nil
 	})
-	store := userStoreStub{get: func(_ context.Context, userID core.UserID) (core.User, error) {
-		return core.User{ID: userID}, nil
+	store := userStoreStub{get: func(ctx context.Context, userID core.UserID) (core.User, error) {
+		return core.User{UserID: "01941f29-7c00-7abc-8def-0123456789ab"}, nil
 	}}
 	router := NewRouter(verifier, store, nil)
 
@@ -320,8 +324,8 @@ func TestGinRouteCompatibility(t *testing.T) {
 }
 
 func TestMeReportsStoreFailure(t *testing.T) {
-	verifier := verifierFunc(func(context.Context, string) (core.Profile, error) {
-		return core.Profile{UID: "verified-user"}, nil
+	verifier := verifierFunc(func(context.Context, string) (map[string]any, error) {
+		return map[string]any{"email": "alice@example.com"}, nil
 	})
 	store := userStoreStub{get: func(context.Context, core.UserID) (core.User, error) {
 		return core.User{}, fmt.Errorf("private database details")
@@ -351,17 +355,17 @@ func TestMeCreatesMissingUser(t *testing.T) {
 		{"reread failed", core.ErrUserAlreadyExists, fmt.Errorf("private read error"), http.StatusServiceUnavailable, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			profile := core.Profile{UID: "verified-user", Email: "alice@example.com", Name: "Alice"}
-			verifier := verifierFunc(func(context.Context, string) (core.Profile, error) {
-				return profile, nil
+			claims := map[string]any{"userId": "01941f29-7c00-7abc-8def-0123456789ac", "email": "alice@example.com", "name": "Alice"}
+			verifier := verifierFunc(func(context.Context, string) (map[string]any, error) {
+				return claims, nil
 			})
-			want := core.User{ID: profile.UID, Email: profile.Email, Name: profile.Name, PreferredCurrency: core.CurrencyUSD, PreferredLocale: core.LocaleENUS}
+			want := core.User{UserID: "01941f29-7c00-7abc-8def-0123456789ab", Email: "alice@example.com", Name: "Alice", PreferredCurrency: core.CurrencyUSD, PreferredLocale: core.LocaleENUS}
 			reads, creates := 0, 0
 			store := userStoreStub{
-				get: func(_ context.Context, userID core.UserID) (core.User, error) {
+				get: func(ctx context.Context, userID core.UserID) (core.User, error) {
 					reads++
-					if userID != profile.UID {
-						t.Fatalf("unexpected user ID: %q", userID)
+					if string(userID) != claims["userId"] || ctx.Value(verifiedKey{}) != true {
+						t.Fatal("expected verified context and user ID from claims")
 					}
 					if reads == 1 {
 						return core.User{}, fmt.Errorf("lookup: %w", core.ErrUserNotFound)
@@ -369,10 +373,10 @@ func TestMeCreatesMissingUser(t *testing.T) {
 
 					return want, tc.readErr
 				},
-				create: func(_ context.Context, identity core.Profile) (core.User, error) {
+				create: func(ctx context.Context, email, name string) (core.User, error) {
 					creates++
-					if identity != profile {
-						t.Fatalf("unexpected creation identity: %+v", identity)
+					if ctx.Value(verifiedKey{}) != true || email != want.Email || name != want.Name {
+						t.Fatalf("unexpected creation claims: %q, %q", email, name)
 					}
 
 					return want, tc.createErr
@@ -425,6 +429,7 @@ func TestPatchPreferences(t *testing.T) {
 		{"empty locale", `{"preferredLocale":""}`, "Bearer valid", 400, "", ""},
 		{"null locale with valid currency", `{"preferredCurrency":"INR","preferredLocale":null}`, "Bearer valid", 400, "", ""},
 		{"numeric locale", `{"preferredLocale":1}`, "Bearer valid", 400, "", ""},
+		{"userId update", `{"preferredCurrency":"INR","userId":"01941f29-7c00-7abc-8def-0123456789ab"}`, "Bearer valid", 400, "", ""},
 		{"identity update", `{"preferredCurrency":"INR","email":"other@example.com"}`, "Bearer valid", 400, "", ""},
 		{"invalid JSON", `{"preferredCurrency":`, "Bearer valid", 400, "", ""},
 		{"second object", `{"preferredCurrency":"INR"} {}`, "Bearer valid", 400, "", ""},
@@ -435,19 +440,19 @@ func TestPatchPreferences(t *testing.T) {
 		{"store failure", `{"preferredCurrency":"INR"}`, "Bearer valid", 503, core.CurrencyINR, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			identity := core.Profile{UID: "verified-user", Email: "alice@example.com", Name: "Alice"}
-			verifier := verifierFunc(func(_ context.Context, token string) (core.Profile, error) {
+			claims := map[string]any{"userId": "01941f29-7c00-7abc-8def-0123456789ac"}
+			verifier := verifierFunc(func(_ context.Context, token string) (map[string]any, error) {
 				if token != "valid" {
-					return core.Profile{}, core.ErrInvalidToken
+					return nil, core.ErrInvalidToken
 				}
 
-				return identity, nil
+				return claims, nil
 			})
 			calls := 0
-			store := userStoreStub{updatePreferences: func(_ context.Context, userID core.UserID, currency core.Currency, locale core.Locale) error {
+			store := userStoreStub{updatePreferences: func(ctx context.Context, userID core.UserID, currency core.Currency, locale core.Locale) error {
 				calls++
-				if userID != identity.UID || currency != tc.currency || locale != tc.locale {
-					t.Fatalf("unexpected update: userID=%q currency=%q locale=%q", userID, currency, locale)
+				if string(userID) != claims["userId"] || ctx.Value(verifiedKey{}) != true || currency != tc.currency || locale != tc.locale {
+					t.Fatalf("unexpected update: verified=%v currency=%q locale=%q", ctx.Value(verifiedKey{}), currency, locale)
 				}
 				if tc.status == http.StatusServiceUnavailable {
 					return fmt.Errorf("private database details")

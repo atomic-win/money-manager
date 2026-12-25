@@ -5,7 +5,7 @@ vi.mock('./firebase', () => ({ useAuthEmulator: false }))
 
 const fetchMock = vi.fn()
 const user = { getIdToken: vi.fn() }
-const profile = { id: 'alice', email: 'alice@example.com', name: 'Alice', preferredCurrency: 'USD', preferredLocale: 'en-US' }
+const profile = { userId: '01941f29-7c00-7abc-8def-0123456789ab', email: 'alice@example.com', name: 'Alice', preferredCurrency: 'USD', preferredLocale: 'en-US' }
 
 beforeEach(() => {
   vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.com')
@@ -40,7 +40,9 @@ it.each([401, 403, 503])('surfaces HTTP %s instead of returning a profile', asyn
 })
 
 it.each([
-  { ...profile, id: '' },
+  { ...profile, userId: undefined },
+  { ...profile, userId: '01941f29-7c00-4abc-8def-0123456789ab' },
+  { ...profile, userId: '01941f29-7c00-7abc-cdef-0123456789ab' },
   { ...profile, email: 123 },
   { ...profile, name: null },
   { ...profile, preferredCurrency: undefined },

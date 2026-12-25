@@ -6,6 +6,7 @@ import (
 
 	"cloud.google.com/go/firestore"
 	"github.com/atomic-win/money-manager/apps/backend/core"
+	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -32,8 +33,22 @@ func (s *FirestoreUsers) Close() error {
 	return s.client.Close()
 }
 
-func (s *FirestoreUsers) Get(ctx context.Context, userID core.UserID) (core.User, error) {
-	snapshot, err := s.client.Collection("users").Doc(string(userID)).Get(ctx)
+func (s *FirestoreUsers) userDocument(ctx context.Context) (*firestore.DocumentRef, error) {
+	uid, _ := ctx.Value(firebaseUIDKey{}).(string)
+	if uid == "" {
+		return nil, fmt.Errorf("missing verified Firebase UID")
+	}
+
+	return s.client.Collection("users").Doc(uid), nil
+}
+
+func (s *FirestoreUsers) Get(ctx context.Context, _ core.UserID) (core.User, error) {
+	ref, err := s.userDocument(ctx)
+	if err != nil {
+		return core.User{}, err
+	}
+
+	snapshot, err := ref.Get(ctx)
 	if status.Code(err) == codes.NotFound {
 		return core.User{}, core.ErrUserNotFound
 	}
@@ -41,10 +56,10 @@ func (s *FirestoreUsers) Get(ctx context.Context, userID core.UserID) (core.User
 		return core.User{}, fmt.Errorf("get user: %w", err)
 	}
 
-	return userFromSnapshot(snapshot, userID)
+	return userFromSnapshot(snapshot)
 }
 
-func userFromSnapshot(snapshot *firestore.DocumentSnapshot, userID core.UserID) (core.User, error) {
+func userFromSnapshot(snapshot *firestore.DocumentSnapshot) (core.User, error) {
 	var document struct {
 		Profile *core.User `firestore:"profile"`
 	}
@@ -55,18 +70,31 @@ func userFromSnapshot(snapshot *firestore.DocumentSnapshot, userID core.UserID) 
 		return core.User{}, core.ErrUserNotFound
 	}
 
-	document.Profile.ID = userID
+	id, err := uuid.Parse(string(document.Profile.UserID))
+	if err != nil || id.Version() != 7 || id.Variant() != uuid.RFC4122 || id.String() != string(document.Profile.UserID) {
+		return core.User{}, fmt.Errorf("decode user: invalid profile.userId")
+	}
+
 	return *document.Profile, nil
 }
 
-func (s *FirestoreUsers) Create(ctx context.Context, profile core.Profile) (core.User, error) {
-	ref := s.client.Collection("users").Doc(string(profile.UID))
+func (s *FirestoreUsers) Create(ctx context.Context, email, name string) (core.User, error) {
+	ref, err := s.userDocument(ctx)
+	if err != nil {
+		return core.User{}, err
+	}
+
+	id, err := uuid.NewV7()
+	if err != nil {
+		return core.User{}, fmt.Errorf("generate user ID: %w", err)
+	}
+
 	user := core.User{
-		ID: profile.UID, Email: profile.Email, Name: profile.Name,
+		UserID: core.UserID(id.String()), Email: email, Name: name,
 		PreferredCurrency: core.CurrencyUSD, PreferredLocale: core.LocaleENUS,
 	}
 
-	err := s.client.RunTransaction(ctx, func(_ context.Context, tx *firestore.Transaction) error {
+	err = s.client.RunTransaction(ctx, func(_ context.Context, tx *firestore.Transaction) error {
 		snapshot, err := tx.Get(ref)
 		if err == nil && snapshot.Data()["profile"] != nil {
 			return core.ErrUserAlreadyExists
@@ -78,12 +106,17 @@ func (s *FirestoreUsers) Create(ctx context.Context, profile core.Profile) (core
 
 		return tx.Set(ref, map[string]any{
 			"profile": map[string]any{
-				"email": user.Email, "name": user.Name,
-				"preferredCurrency": user.PreferredCurrency, "preferredLocale": user.PreferredLocale,
-				"createdAt": firestore.ServerTimestamp, "updatedAt": firestore.ServerTimestamp,
+				"userId":            user.UserID,
+				"email":             user.Email,
+				"name":              user.Name,
+				"preferredCurrency": user.PreferredCurrency,
+				"preferredLocale":   user.PreferredLocale,
+				"createdAt":         firestore.ServerTimestamp,
+				"updatedAt":         firestore.ServerTimestamp,
 			},
 		}, firestore.MergeAll)
 	})
+
 	if err != nil {
 		return core.User{}, fmt.Errorf("create user: %w", err)
 	}
@@ -91,29 +124,38 @@ func (s *FirestoreUsers) Create(ctx context.Context, profile core.Profile) (core
 	return user, nil
 }
 
-func (s *FirestoreUsers) UpdatePreferences(ctx context.Context, userID core.UserID, currency core.Currency, locale core.Locale) error {
-	ref := s.client.Collection("users").Doc(string(userID))
-	err := s.client.RunTransaction(ctx, func(_ context.Context, tx *firestore.Transaction) error {
+func (s *FirestoreUsers) UpdatePreferences(ctx context.Context, _ core.UserID, currency core.Currency, locale core.Locale) error {
+	ref, err := s.userDocument(ctx)
+	if err != nil {
+		return err
+	}
+
+	err = s.client.RunTransaction(ctx, func(_ context.Context, tx *firestore.Transaction) error {
 		snapshot, err := tx.Get(ref)
+
 		if status.Code(err) == codes.NotFound {
 			return core.ErrUserNotFound
 		}
+
 		if err != nil {
 			return err
 		}
 
-		user, err := userFromSnapshot(snapshot, userID)
+		user, err := userFromSnapshot(snapshot)
 		if err != nil {
 			return err
 		}
 
 		var updates []firestore.Update
+
 		if currency != "" && currency != user.PreferredCurrency {
 			updates = append(updates, firestore.Update{Path: "profile.preferredCurrency", Value: currency})
 		}
+
 		if locale != "" && locale != user.PreferredLocale {
 			updates = append(updates, firestore.Update{Path: "profile.preferredLocale", Value: locale})
 		}
+
 		if len(updates) == 0 {
 			return nil
 		}
@@ -121,9 +163,11 @@ func (s *FirestoreUsers) UpdatePreferences(ctx context.Context, userID core.User
 		updates = append(updates, firestore.Update{Path: "profile.updatedAt", Value: firestore.ServerTimestamp})
 		return tx.Update(ref, updates)
 	})
+
 	if status.Code(err) == codes.NotFound {
 		return core.ErrUserNotFound
 	}
+
 	if err != nil {
 		return fmt.Errorf("update user preferences: %w", err)
 	}

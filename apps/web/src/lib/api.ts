@@ -5,15 +5,18 @@ export type Currency = 'USD' | 'INR'
 export type Locale = 'en-US' | 'en-IN'
 
 export interface Profile {
-  id: string
+  userId: string
   email: string
   name: string
   preferredCurrency: Currency
   preferredLocale: Locale
 }
 
+const uuidV7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
 function isProfile(data: unknown): data is Profile {
-  return typeof data === 'object' && data !== null && 'id' in data && typeof data.id === 'string' && data.id !== ''
+  return typeof data === 'object' && data !== null
+    && 'userId' in data && typeof data.userId === 'string' && uuidV7.test(data.userId)
     && 'email' in data && typeof data.email === 'string' && 'name' in data && typeof data.name === 'string'
     && 'preferredCurrency' in data && (data.preferredCurrency === 'USD' || data.preferredCurrency === 'INR')
     && 'preferredLocale' in data && (data.preferredLocale === 'en-US' || data.preferredLocale === 'en-IN')

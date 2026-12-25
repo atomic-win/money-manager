@@ -10,7 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const profileKey = "money-manager.auth.profile"
+const claimsKey = "money-manager.auth.claims"
 
 func Auth(verifier core.TokenVerifier) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -21,7 +21,7 @@ func Auth(verifier core.TokenVerifier) gin.HandlerFunc {
 			return
 		}
 
-		profile, err := verifier.VerifyIDToken(c.Request.Context(), parts[1])
+		ctx, claims, err := verifier.VerifyIDToken(c.Request.Context(), parts[1])
 		if err != nil {
 			if errors.Is(err, core.ErrAuthUnavailable) {
 				slog.Error("Could not fetch Firebase verification certificates", "error", err)
@@ -35,14 +35,15 @@ func Auth(verifier core.TokenVerifier) gin.HandlerFunc {
 			return
 		}
 
-		c.Set(profileKey, profile)
+		c.Request = c.Request.WithContext(ctx)
+		c.Set(claimsKey, claims)
 		c.Next()
 	}
 }
 
-func Profile(c *gin.Context) (core.Profile, bool) {
-	value, _ := c.Get(profileKey)
-	profile, ok := value.(core.Profile)
+func Claims(c *gin.Context) (map[string]any, bool) {
+	value, _ := c.Get(claimsKey)
+	claims, ok := value.(map[string]any)
 
-	return profile, ok
+	return claims, ok
 }
